@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowRight,
   BookMarked,
+  Image as ImageIcon,
   Lock,
   RefreshCw,
   RotateCcw,
@@ -18,6 +19,7 @@ import type {
   ReactionKind,
   TheoryVerdict,
 } from "@/lib/validation";
+import { FinaleCardModal } from "@/components/FinaleCardModal";
 import { ProgressSlider } from "@/components/ProgressSlider";
 import { ReactionCard } from "@/components/ReactionCard";
 import {
@@ -60,6 +62,7 @@ export function SplitSandbox() {
   const [unlockBanner, setUnlockBanner] = useState<string | null>(null);
   const [mayaToast, setMayaToast] = useState<string | null>(null);
   const [mobilePane, setMobilePane] = useState<"maya" | "leo">("maya");
+  const [showFinaleModal, setShowFinaleModal] = useState(false);
 
   const fetchBothFeeds = useCallback(async (code: string) => {
     const [mayaRes, leoRes] = await Promise.all([
@@ -343,6 +346,16 @@ export function SplitSandbox() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowFinaleModal(true)}
+                disabled={loading || !mayaFeed}
+                data-testid="open-finale-modal-btn"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D97706]/40 bg-[#FEF3C7] px-3.5 py-2 text-xs font-semibold text-[#92400E] shadow-xs transition-colors hover:border-[#D97706] hover:bg-[#FDE68A] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <ImageIcon className="h-3.5 w-3.5" />
+                <span>Finale Recap Card</span>
+              </button>
               <button
                 type="button"
                 onClick={() => void handleResetSandbox()}
@@ -643,6 +656,17 @@ export function SplitSandbox() {
 
       {/* Collapsible Live PostgreSQL 17 RLS Wire Proof Drawer */}
       <RlsProofDrawer feed={leoFeed} actorLabel="Leo" />
+
+      {/* Client-side HTML5 Canvas Finale Recap PNG Modal */}
+      {mayaFeed && (
+        <FinaleCardModal
+          isOpen={showFinaleModal}
+          onClose={() => setShowFinaleModal(false)}
+          club={mayaFeed.club}
+          members={mayaFeed.members}
+          reactions={mayaFeed.unlockedReactions}
+        />
+      )}
     </div>
   );
 }
