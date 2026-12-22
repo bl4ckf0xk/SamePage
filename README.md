@@ -11,8 +11,8 @@
 
 ## Live Demo (Zero Sign-Up Required)
 
+- **Production Environment (Live):** [https://samepage.amplify.app](https://samepage.amplify.app)
 - **Preview Environment (Live):** [https://preview-reaz--samepage.amplify.app](https://preview-reaz--samepage.amplify.app)
-- **Production Environment:** Ready for promotion via `aws amplifygen3 deploy -e production`
 
 Visit the home page (`/`) to test the **Live Split-Screen Judge Sandbox** immediately with zero login:
 1. **Left Pane — Maya Lin (`Chapter 14 of 20`)**: Click **"Drop a Ch. 14 Plot Twist"** (or write your own spoiler).
