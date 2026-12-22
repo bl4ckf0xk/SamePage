@@ -6,6 +6,10 @@ import {
   getAmplifyBackendConfig,
   type AuthenticatedUserContext,
 } from "@/lib/amplify-server";
+import {
+  createDbUnavailableError,
+  isDatabaseUnavailableError,
+} from "@/lib/club-service";
 import type { ReactionKind, SandboxActor, TheoryVerdict } from "@/lib/validation";
 
 export const SANDBOX_COOKIE_NAME = "samepage_sandbox_club";
@@ -227,6 +231,9 @@ async function ensureSingleAuthUser(
       limit: 25,
     });
     if (error) {
+      if (isDatabaseUnavailableError(error)) {
+        throw createDbUnavailableError(error.message);
+      }
       throw new Error(
         `Failed to search sandbox user (${email}): ${error.code ?? error.message}`
       );
@@ -248,6 +255,9 @@ async function ensureSingleAuthUser(
   const racedId = await findExact();
   if (racedId) return racedId;
 
+  if (isDatabaseUnavailableError(error)) {
+    throw createDbUnavailableError(error?.message);
+  }
   throw new Error(
     `Failed to create sandbox user (${email}): ${error?.code ?? error?.message ?? "unknown error"}`
   );
@@ -395,6 +405,11 @@ export async function provisionSandboxClub(): Promise<{
   }
 
   if (!createdClub) {
+    if (isDatabaseUnavailableError(lastError)) {
+      throw createDbUnavailableError(
+        (lastError as { message?: string } | null)?.message
+      );
+    }
     throw new Error(
       `Failed to provision sandbox club: ${JSON.stringify(lastError)}`
     );
@@ -419,6 +434,9 @@ export async function provisionSandboxClub(): Promise<{
   ]);
 
   if (membersError) {
+    if (isDatabaseUnavailableError(membersError)) {
+      throw createDbUnavailableError(membersError.message);
+    }
     throw new Error(
       `Failed to seed sandbox memberships: ${membersError.message}`
     );
@@ -429,6 +447,9 @@ export async function provisionSandboxClub(): Promise<{
     .insert(buildReactionRows(clubId, actors));
 
   if (reactionsError) {
+    if (isDatabaseUnavailableError(reactionsError)) {
+      throw createDbUnavailableError(reactionsError.message);
+    }
     throw new Error(
       `Failed to seed sandbox reactions: ${reactionsError.message}`
     );
@@ -458,6 +479,10 @@ export async function getOrCreateSandboxClub(cookieClubId?: string): Promise<{
       .eq("id", cookieClubId)
       .eq("is_sandbox", true)
       .maybeSingle();
+
+    if (error && isDatabaseUnavailableError(error)) {
+      throw createDbUnavailableError(error.message);
+    }
 
     if (!error && data) {
       cleanupStaleSandboxClubs();
@@ -489,6 +514,10 @@ export async function resetSandboxClub(cookieClubId?: string): Promise<{
       .eq("is_sandbox", true)
       .maybeSingle();
 
+    if (fetchError && isDatabaseUnavailableError(fetchError)) {
+      throw createDbUnavailableError(fetchError.message);
+    }
+
     if (!fetchError && existing) {
       const actors = await ensureSandboxActors();
       const clubId = String(existing.id);
@@ -498,6 +527,9 @@ export async function resetSandboxClub(cookieClubId?: string): Promise<{
         .delete()
         .eq("club_id", clubId);
       if (deleteError) {
+        if (isDatabaseUnavailableError(deleteError)) {
+          throw createDbUnavailableError(deleteError.message);
+        }
         throw new Error(
           `Failed to clear sandbox reactions: ${deleteError.message}`
         );
@@ -526,6 +558,9 @@ export async function resetSandboxClub(cookieClubId?: string): Promise<{
         { onConflict: "club_id,user_id" }
       );
       if (membersError) {
+        if (isDatabaseUnavailableError(membersError)) {
+          throw createDbUnavailableError(membersError.message);
+        }
         throw new Error(
           `Failed to reset sandbox memberships: ${membersError.message}`
         );
@@ -535,6 +570,9 @@ export async function resetSandboxClub(cookieClubId?: string): Promise<{
         .from("reactions")
         .insert(buildReactionRows(clubId, actors));
       if (insertError) {
+        if (isDatabaseUnavailableError(insertError)) {
+          throw createDbUnavailableError(insertError.message);
+        }
         throw new Error(
           `Failed to re-seed sandbox reactions: ${insertError.message}`
         );

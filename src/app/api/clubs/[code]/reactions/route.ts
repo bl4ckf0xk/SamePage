@@ -88,6 +88,17 @@ export async function POST(
         );
       }
 
+      if (status === 503 || isDatabaseUnavailableError(error)) {
+        return NextResponse.json(
+          {
+            error:
+              "Database is waking up from idle. Please retry in a few seconds.",
+            code: "DB_UNAVAILABLE",
+          },
+          { status: 503 }
+        );
+      }
+
       return NextResponse.json(
         { error: error?.message || "Failed to post note." },
         { status: status && status >= 400 ? status : 500 }
@@ -156,9 +167,15 @@ export async function PATCH(
       .maybeSingle();
 
     if (fetchError) {
+      const unavailable = isDatabaseUnavailableError(fetchError);
       return NextResponse.json(
-        { error: fetchError.message || "Failed to look up reaction." },
-        { status: 500 }
+        {
+          error: unavailable
+            ? "Database is waking up from idle. Please retry in a few seconds."
+            : fetchError.message || "Failed to look up reaction.",
+          ...(unavailable ? { code: "DB_UNAVAILABLE" } : {}),
+        },
+        { status: unavailable ? 503 : 500 }
       );
     }
 
@@ -204,6 +221,16 @@ export async function PATCH(
       .single();
 
     if (updateError || !updated) {
+      if (status === 503 || isDatabaseUnavailableError(updateError)) {
+        return NextResponse.json(
+          {
+            error:
+              "Database is waking up from idle. Please retry in a few seconds.",
+            code: "DB_UNAVAILABLE",
+          },
+          { status: 503 }
+        );
+      }
       const isRlsConflict =
         status === 409 ||
         updateError?.code === "WRITE_CONFLICT" ||

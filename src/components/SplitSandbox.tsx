@@ -27,6 +27,7 @@ import {
   type PresetChip,
 } from "@/components/ReactionComposer";
 import { RlsProofDrawer } from "@/components/RlsProofDrawer";
+import { fetchWithWakeup } from "@/lib/fetch-with-wakeup";
 
 const MAYA_PRESET_CHIPS: readonly PresetChip[] = [
   {
@@ -48,6 +49,7 @@ export function SplitSandbox() {
   const [mayaFeed, setMayaFeed] = useState<ClubFeedResponse | null>(null);
   const [leoFeed, setLeoFeed] = useState<ClubFeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [wakingMessage, setWakingMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [isPostingMaya, setIsPostingMaya] = useState(false);
@@ -64,40 +66,54 @@ export function SplitSandbox() {
   const [mobilePane, setMobilePane] = useState<"maya" | "leo">("maya");
   const [showFinaleModal, setShowFinaleModal] = useState(false);
 
-  const fetchBothFeeds = useCallback(async (code: string) => {
-    const [mayaRes, leoRes] = await Promise.all([
-      fetch(`/api/clubs/${code}/feed?sandboxActor=maya`, {
-        cache: "no-store",
-      }),
-      fetch(`/api/clubs/${code}/feed?sandboxActor=leo`, {
-        cache: "no-store",
-      }),
-    ]);
-
-    if (!mayaRes.ok || !leoRes.ok) {
-      const errBody = await (!mayaRes.ok ? mayaRes : leoRes)
-        .json()
-        .catch(() => ({}));
-      throw new Error(
-        errBody.error || "Unable to load sandbox feeds from PostgreSQL."
-      );
-    }
-
-    const [mayaData, leoData] = (await Promise.all([
-      mayaRes.json(),
-      leoRes.json(),
-    ])) as [ClubFeedResponse, ClubFeedResponse];
-
-    setMayaFeed(mayaData);
-    setLeoFeed(leoData);
+  const onWakingUp = useCallback((attempt: number, max: number) => {
+    setWakingMessage(
+      `Waking up the Free Tier PostgreSQL 17 database from idle… retrying automatically (${attempt}/${max})`
+    );
   }, []);
+
+  const fetchBothFeeds = useCallback(
+    async (code: string) => {
+      const [mayaRes, leoRes] = await Promise.all([
+        fetchWithWakeup(`/api/clubs/${code}/feed?sandboxActor=maya`, {
+          cache: "no-store",
+          onWakingUp,
+        }),
+        fetchWithWakeup(`/api/clubs/${code}/feed?sandboxActor=leo`, {
+          cache: "no-store",
+          onWakingUp,
+        }),
+      ]);
+
+      if (!mayaRes.ok || !leoRes.ok) {
+        const errBody = await (!mayaRes.ok ? mayaRes : leoRes)
+          .json()
+          .catch(() => ({}));
+        throw new Error(
+          errBody.error || "Unable to load sandbox feeds from PostgreSQL."
+        );
+      }
+
+      const [mayaData, leoData] = (await Promise.all([
+        mayaRes.json(),
+        leoRes.json(),
+      ])) as [ClubFeedResponse, ClubFeedResponse];
+
+      setWakingMessage(null);
+      setMayaFeed(mayaData);
+      setLeoFeed(leoData);
+    },
+    [onWakingUp]
+  );
 
   const initializeSandbox = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setWakingMessage(null);
     try {
-      const sessionRes = await fetch("/api/sandbox/session", {
+      const sessionRes = await fetchWithWakeup("/api/sandbox/session", {
         cache: "no-store",
+        onWakingUp,
       });
       const sessionData = await sessionRes.json().catch(() => ({}));
       if (!sessionRes.ok || !sessionData.inviteCode) {
@@ -108,6 +124,7 @@ export function SplitSandbox() {
       setInviteCode(sessionData.inviteCode);
       await fetchBothFeeds(sessionData.inviteCode);
     } catch (err) {
+      setWakingMessage(null);
       setError(
         err instanceof Error
           ? err.message
@@ -116,11 +133,44 @@ export function SplitSandbox() {
     } finally {
       setLoading(false);
     }
-  }, [fetchBothFeeds]);
+  }, [fetchBothFeeds, onWakingUp]);
 
   useEffect(() => {
-    void initializeSandbox();
-  }, [initializeSandbox]);
+    let active = true;
+    async function boot() {
+      try {
+        const sessionRes = await fetchWithWakeup("/api/sandbox/session", {
+          cache: "no-store",
+          onWakingUp: (attempt, max) => {
+            if (active) onWakingUp(attempt, max);
+          },
+        });
+        const sessionData = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok || !sessionData.inviteCode) {
+          throw new Error(
+            sessionData.error || "Failed to initialize isolated sandbox."
+          );
+        }
+        if (!active) return;
+        setInviteCode(sessionData.inviteCode);
+        await fetchBothFeeds(sessionData.inviteCode);
+      } catch (err) {
+        if (!active) return;
+        setWakingMessage(null);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Unable to connect to the SamePage backend."
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void boot();
+    return () => {
+      active = false;
+    };
+  }, [fetchBothFeeds, onWakingUp]);
 
   const handleResetSandbox = async () => {
     if (isResetting) return;
@@ -130,14 +180,19 @@ export function SplitSandbox() {
     setNewlyUnlockedIds([]);
     setMayaToast(null);
     try {
-      const res = await fetch("/api/sandbox/reset", { method: "POST" });
+      const res = await fetchWithWakeup("/api/sandbox/reset", {
+        method: "POST",
+        onWakingUp,
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.inviteCode) {
         throw new Error(data.error || "Failed to reset sandbox.");
       }
+      setWakingMessage(null);
       setInviteCode(data.inviteCode);
       await fetchBothFeeds(data.inviteCode);
     } catch (err) {
+      setWakingMessage(null);
       setError(
         err instanceof Error ? err.message : "Failed to reset sandbox."
       );
@@ -155,16 +210,18 @@ export function SplitSandbox() {
     setIsPostingMaya(true);
     setMayaPostError(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithWakeup(
         `/api/clubs/${inviteCode}/reactions?sandboxActor=maya`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
+          onWakingUp,
         }
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        setWakingMessage(null);
         setMayaPostError(data.error || "Could not post note.");
         return false;
       }
@@ -182,6 +239,7 @@ export function SplitSandbox() {
       setTimeout(() => setMayaToast(null), 5000);
       return true;
     } catch (err) {
+      setWakingMessage(null);
       setMayaPostError(
         err instanceof Error ? err.message : "Network error while posting."
       );
@@ -195,12 +253,13 @@ export function SplitSandbox() {
     if (!inviteCode) return;
     setIsUpdatingLeo(true);
     try {
-      const res = await fetch(
+      const res = await fetchWithWakeup(
         `/api/clubs/${inviteCode}/progress?sandboxActor=leo`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ currentProgress: nextProgress }),
+          onWakingUp,
         }
       );
       const data = await res.json().catch(() => ({}));
@@ -208,6 +267,7 @@ export function SplitSandbox() {
         throw new Error(data.error || "Failed to update Leo's progress.");
       }
 
+      setWakingMessage(null);
       const updatedFeed = data.feed as ClubFeedResponse;
       const unlockedIds = (data.newlyUnlockedIds ?? []) as string[];
       setLeoFeed(updatedFeed);
@@ -262,14 +322,16 @@ export function SplitSandbox() {
     if (!inviteCode) return;
     setUpdatingVerdictId(reactionId);
     try {
-      const res = await fetch(
+      const res = await fetchWithWakeup(
         `/api/clubs/${inviteCode}/reactions?sandboxActor=maya`,
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reactionId, verdict: nextVerdict }),
+          onWakingUp,
         }
       );
+      setWakingMessage(null);
       if (res.ok) {
         await fetchBothFeeds(inviteCode);
       }
@@ -415,6 +477,14 @@ export function SplitSandbox() {
             </span>
           </div>
         </div>
+
+        {/* Free-Tier Cold-Start Wakeup Banner */}
+        {wakingMessage && !error && (
+          <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#D97706]/35 bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
+            <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-[#D97706]" />
+            <span>{wakingMessage}</span>
+          </div>
+        )}
 
         {/* Error / Cold-Start Banner */}
         {error && (

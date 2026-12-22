@@ -29,6 +29,7 @@ import { ProgressSlider } from "@/components/ProgressSlider";
 import { ReactionCard } from "@/components/ReactionCard";
 import { ReactionComposer } from "@/components/ReactionComposer";
 import { RlsProofDrawer } from "@/components/RlsProofDrawer";
+import { fetchWithWakeup } from "@/lib/fetch-with-wakeup";
 
 const AVATAR_COLORS = [
   "#2563EB",
@@ -46,6 +47,7 @@ interface ClubRoomClientProps {
 export function ClubRoomClient({ code }: ClubRoomClientProps) {
   const [feed, setFeed] = useState<ClubFeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [wakingMessage, setWakingMessage] = useState<string | null>(null);
   const [status, setStatus] = useState<
     "ok" | "unauthenticated" | "not_member" | "error"
   >("ok");
@@ -69,13 +71,15 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [showFinaleModal, setShowFinaleModal] = useState(false);
 
-  const fetchFeedData = useCallback(async () => {
-    const [feedRes, meRes] = await Promise.all([
-      fetch(`/api/clubs/${encodeURIComponent(code)}/feed`, {
-        cache: "no-store",
-      }),
-      fetch("/api/auth/me", { cache: "no-store" }),
-    ]);
+  const fetchFeedData = useCallback(
+    async (onWakingUp?: (attempt: number, max: number) => void) => {
+      const [feedRes, meRes] = await Promise.all([
+        fetchWithWakeup(`/api/clubs/${encodeURIComponent(code)}/feed`, {
+          cache: "no-store",
+          onWakingUp,
+        }),
+        fetchWithWakeup("/api/auth/me", { cache: "no-store", onWakingUp }),
+      ]);
 
     let suggestedName = "";
     if (meRes.ok) {
@@ -114,7 +118,12 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     setLoading(true);
     setError(null);
     try {
-      const result = await fetchFeedData();
+      const result = await fetchFeedData((attempt, max) =>
+        setWakingMessage(
+          `Waking up the Free Tier PostgreSQL 17 database from idle… retrying automatically (${attempt}/${max})`
+        )
+      );
+      setWakingMessage(null);
       if (result.suggestedName) {
         setJoinName((prev) => prev || result.suggestedName);
       }
@@ -171,7 +180,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
 
     setJoining(true);
     try {
-      const res = await fetch("/api/clubs/join", {
+      const res = await fetchWithWakeup("/api/clubs/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -179,7 +188,12 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
           displayName: trimmedName,
           avatarColor: joinColor,
         }),
+        onWakingUp: (attempt, max) =>
+          setWakingMessage(
+            `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+          ),
       });
+      setWakingMessage(null);
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setJoinError(
@@ -215,11 +229,19 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     setIsUpdatingProgress(true);
     setError(null);
     try {
-      const res = await fetch(`/api/clubs/${encodeURIComponent(code)}/progress`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentProgress: nextProgress }),
-      });
+      const res = await fetchWithWakeup(
+        `/api/clubs/${encodeURIComponent(code)}/progress`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ currentProgress: nextProgress }),
+          onWakingUp: (attempt, max) =>
+            setWakingMessage(
+              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+            ),
+        }
+      );
+      setWakingMessage(null);
       const data = (await res.json().catch(() => ({}))) as {
         feed?: ClubFeedResponse;
         newlyUnlockedIds?: string[];
@@ -273,11 +295,19 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     setIsPosting(true);
     setPostError(null);
     try {
-      const res = await fetch(`/api/clubs/${encodeURIComponent(code)}/reactions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetchWithWakeup(
+        `/api/clubs/${encodeURIComponent(code)}/reactions`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          onWakingUp: (attempt, max) =>
+            setWakingMessage(
+              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+            ),
+        }
+      );
+      setWakingMessage(null);
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setPostError(data.error || "Could not post note.");
@@ -301,11 +331,19 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   ) => {
     setUpdatingVerdictId(reactionId);
     try {
-      const res = await fetch(`/api/clubs/${encodeURIComponent(code)}/reactions`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reactionId, verdict: nextVerdict }),
-      });
+      const res = await fetchWithWakeup(
+        `/api/clubs/${encodeURIComponent(code)}/reactions`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reactionId, verdict: nextVerdict }),
+          onWakingUp: (attempt, max) =>
+            setWakingMessage(
+              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+            ),
+        }
+      );
+      setWakingMessage(null);
       if (res.ok) {
         await loadFeed();
       }
@@ -349,6 +387,12 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   if (loading) {
     return (
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
+        {wakingMessage && (
+          <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#D97706]/35 bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
+            <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-[#D97706]" />
+            <span>{wakingMessage}</span>
+          </div>
+        )}
         <div className="mb-4 h-28 animate-pulse rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9]" />
         <div className="mb-4 h-32 animate-pulse rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9]" />
         <div className="h-44 animate-pulse rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9]" />

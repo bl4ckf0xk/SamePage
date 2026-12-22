@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Loader2, Send, Sparkles } from "lucide-react";
 import type { ReactionKind } from "@/lib/validation";
 
@@ -41,19 +41,17 @@ export function ReactionComposer({
   onSubmit,
 }: ReactionComposerProps) {
   const [kind, setKind] = useState<ReactionKind>("REACTION");
+  const [prevProgress, setPrevProgress] = useState<number>(currentProgress);
   const [progressUnit, setProgressUnit] = useState<number>(
     Math.max(1, currentProgress)
   );
   const [body, setBody] = useState("");
   const [localError, setLocalError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setProgressUnit((prev) => {
-      if (currentProgress < 1) return 1;
-      if (prev > currentProgress) return currentProgress;
-      return currentProgress;
-    });
-  }, [currentProgress]);
+  if (prevProgress !== currentProgress) {
+    setPrevProgress(currentProgress);
+    setProgressUnit(currentProgress < 1 ? 1 : currentProgress);
+  }
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

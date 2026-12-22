@@ -57,9 +57,15 @@ export async function PATCH(
       .select("id")
       .eq("club_id", club.id);
     if (beforeRes.error) {
+      const unavailable = isDatabaseUnavailableError(beforeRes.error);
       return NextResponse.json(
-        { error: beforeRes.error.message || "Failed to snapshot feed." },
-        { status: 500 }
+        {
+          error: unavailable
+            ? "Database is waking up from idle. Please retry in a few seconds."
+            : beforeRes.error.message || "Failed to snapshot feed.",
+          ...(unavailable ? { code: "DB_UNAVAILABLE" } : {}),
+        },
+        { status: unavailable ? 503 : 500 }
       );
     }
     const previousIds = new Set(
@@ -80,9 +86,15 @@ export async function PATCH(
       .single();
 
     if (updateError || !updatedMember) {
+      const unavailable = isDatabaseUnavailableError(updateError);
       return NextResponse.json(
-        { error: updateError?.message || "Failed to update progress." },
-        { status: 500 }
+        {
+          error: unavailable
+            ? "Database is waking up from idle. Please retry in a few seconds."
+            : updateError?.message || "Failed to update progress.",
+          ...(unavailable ? { code: "DB_UNAVAILABLE" } : {}),
+        },
+        { status: unavailable ? 503 : 500 }
       );
     }
 

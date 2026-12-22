@@ -46,6 +46,16 @@ export async function POST(request: NextRequest) {
     );
 
     if (rpcError || !clubId) {
+      if (isDatabaseUnavailableError(rpcError)) {
+        return NextResponse.json(
+          {
+            error:
+              "Database is waking up from idle. Please retry in a few seconds.",
+            code: "DB_UNAVAILABLE",
+          },
+          { status: 503 }
+        );
+      }
       const code = rpcError?.code ?? "";
       if (
         code === "P0002" ||

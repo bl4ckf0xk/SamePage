@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { getAmplifyBrowserClient } from "@/lib/amplify-browser";
+import { fetchWithWakeup } from "@/lib/fetch-with-wakeup";
 
 interface LoginClientProps {
   nextPath: string;
@@ -133,7 +134,7 @@ export function LoginClient({
       }
 
       // Bridge session cookie onto the Next.js origin so SSR & Route Handlers see it.
-      const signInRes = await fetch("/api/auth/sign-in", {
+      const signInRes = await fetchWithWakeup("/api/auth/sign-in", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: trimmedEmail, password }),

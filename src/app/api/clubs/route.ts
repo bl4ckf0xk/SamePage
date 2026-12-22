@@ -42,15 +42,27 @@ export async function GET() {
     ]);
 
     if (membershipsRes.error) {
+      const unavailable = isDatabaseUnavailableError(membershipsRes.error);
       return NextResponse.json(
-        { error: membershipsRes.error.message || "Failed to load memberships." },
-        { status: 500 }
+        {
+          error: unavailable
+            ? "Database is waking up from idle. Please retry in a few seconds."
+            : membershipsRes.error.message || "Failed to load memberships.",
+          ...(unavailable ? { code: "DB_UNAVAILABLE" } : {}),
+        },
+        { status: unavailable ? 503 : 500 }
       );
     }
     if (clubsRes.error) {
+      const unavailable = isDatabaseUnavailableError(clubsRes.error);
       return NextResponse.json(
-        { error: clubsRes.error.message || "Failed to load clubs." },
-        { status: 500 }
+        {
+          error: unavailable
+            ? "Database is waking up from idle. Please retry in a few seconds."
+            : clubsRes.error.message || "Failed to load clubs.",
+          ...(unavailable ? { code: "DB_UNAVAILABLE" } : {}),
+        },
+        { status: unavailable ? 503 : 500 }
       );
     }
 
@@ -157,9 +169,15 @@ export async function POST(request: NextRequest) {
     }
 
     if (!createdClub) {
+      const unavailable = isDatabaseUnavailableError(lastError);
       return NextResponse.json(
-        { error: lastError?.message || "Failed to create club." },
-        { status: 500 }
+        {
+          error: unavailable
+            ? "Database is waking up from idle. Please retry in a few seconds."
+            : lastError?.message || "Failed to create club.",
+          ...(unavailable ? { code: "DB_UNAVAILABLE" } : {}),
+        },
+        { status: unavailable ? 503 : 500 }
       );
     }
 
@@ -178,11 +196,19 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (memberError || !memberRow) {
+      const unavailable = isDatabaseUnavailableError(memberError);
       // Best-effort cleanup if membership insert fails
-      await client.from("clubs").delete().eq("id", createdClub.id);
+      if (!unavailable) {
+        await client.from("clubs").delete().eq("id", createdClub.id);
+      }
       return NextResponse.json(
-        { error: memberError?.message || "Failed to create club membership." },
-        { status: 500 }
+        {
+          error: unavailable
+            ? "Database is waking up from idle. Please retry in a few seconds."
+            : memberError?.message || "Failed to create club membership.",
+          ...(unavailable ? { code: "DB_UNAVAILABLE" } : {}),
+        },
+        { status: unavailable ? 503 : 500 }
       );
     }
 

@@ -209,10 +209,13 @@ export async function resolveClubActorContext(
     .maybeSingle();
 
   if (clubError) {
+    const unavailable = isDatabaseUnavailableError(clubError);
     return {
       ok: false,
-      status: clubError.code === "503" ? 503 : 500,
-      error: clubError.message || "Failed to load club.",
+      status: unavailable ? 503 : 500,
+      error: unavailable
+        ? "Database is waking up from idle. Please retry in a few seconds."
+        : clubError.message || "Failed to load club.",
     };
   }
 
@@ -247,10 +250,13 @@ export async function resolveClubActorContext(
     .maybeSingle();
 
   if (memberError) {
+    const unavailable = isDatabaseUnavailableError(memberError);
     return {
       ok: false,
-      status: 500,
-      error: memberError.message || "Failed to verify club membership.",
+      status: unavailable ? 503 : 500,
+      error: unavailable
+        ? "Database is waking up from idle. Please retry in a few seconds."
+        : memberError.message || "Failed to verify club membership.",
     };
   }
 
@@ -305,12 +311,21 @@ export async function fetchClubFeed(
   ]);
 
   if (membersRes.error) {
+    if (isDatabaseUnavailableError(membersRes.error)) {
+      throw createDbUnavailableError(membersRes.error.message);
+    }
     throw new Error(`Failed to fetch members: ${membersRes.error.message}`);
   }
   if (reactionsRes.error) {
+    if (isDatabaseUnavailableError(reactionsRes.error)) {
+      throw createDbUnavailableError(reactionsRes.error.message);
+    }
     throw new Error(`Failed to fetch reactions: ${reactionsRes.error.message}`);
   }
   if (vaultsRes.error) {
+    if (isDatabaseUnavailableError(vaultsRes.error)) {
+      throw createDbUnavailableError(vaultsRes.error.message);
+    }
     throw new Error(
       `Failed to fetch locked vault counts: ${vaultsRes.error.message}`
     );
@@ -355,15 +370,26 @@ export async function fetchClubFeed(
   };
 }
 
+export function createDbUnavailableError(detail?: string): Error {
+  const err = new Error(
+    detail ? `DB_UNAVAILABLE: ${detail}` : "DB_UNAVAILABLE"
+  ) as Error & { code: string; status: number };
+  err.code = "DB_UNAVAILABLE";
+  err.status = 503;
+  return err;
+}
+
 export function isDatabaseUnavailableError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const record = err as { code?: unknown; status?: unknown; message?: unknown };
   return (
     record.status === 503 ||
+    record.code === "503" ||
     record.code === "DB_UNAVAILABLE" ||
     record.code === "DATABASE_UNAVAILABLE" ||
     (typeof record.message === "string" &&
       (record.message.includes("DB_UNAVAILABLE") ||
-        record.message.includes("DATABASE_UNAVAILABLE")))
+        record.message.includes("DATABASE_UNAVAILABLE") ||
+        record.message.toLowerCase().includes("database is waking up")))
   );
 }

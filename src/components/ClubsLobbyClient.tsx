@@ -27,6 +27,7 @@ import {
   type MediaType,
   type UnitLabel,
 } from "@/lib/validation";
+import { fetchWithWakeup } from "@/lib/fetch-with-wakeup";
 
 const COVER_ACCENTS = [
   { hex: "#D97706", label: "Amber" },
@@ -77,6 +78,7 @@ export function ClubsLobbyClient() {
   const router = useRouter();
   const [clubs, setClubs] = useState<ClubListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [wakingMessage, setWakingMessage] = useState<string | null>(null);
   const [unauthorized, setUnauthorized] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -102,11 +104,12 @@ export function ClubsLobbyClient() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  const fetchClubsData = useCallback(async () => {
-    const [clubsRes, meRes] = await Promise.all([
-      fetch("/api/clubs", { cache: "no-store" }),
-      fetch("/api/auth/me", { cache: "no-store" }),
-    ]);
+  const fetchClubsData = useCallback(
+    async (onWakingUp?: (attempt: number, max: number) => void) => {
+      const [clubsRes, meRes] = await Promise.all([
+        fetchWithWakeup("/api/clubs", { cache: "no-store", onWakingUp }),
+        fetchWithWakeup("/api/auth/me", { cache: "no-store", onWakingUp }),
+      ]);
 
     let suggested = "";
     if (meRes.ok) {
@@ -148,7 +151,12 @@ export function ClubsLobbyClient() {
     setError(null);
     setUnauthorized(false);
     try {
-      const result = await fetchClubsData();
+      const result = await fetchClubsData((attempt, max) =>
+        setWakingMessage(
+          `Waking up the Free Tier PostgreSQL 17 database from idle… retrying automatically (${attempt}/${max})`
+        )
+      );
+      setWakingMessage(null);
       if (result.suggested) {
         setDefaultDisplayName(result.suggested);
         setDisplayName((prev) => prev || result.suggested);
@@ -221,7 +229,7 @@ export function ClubsLobbyClient() {
 
     setJoining(true);
     try {
-      const res = await fetch("/api/clubs/join", {
+      const res = await fetchWithWakeup("/api/clubs/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -229,7 +237,12 @@ export function ClubsLobbyClient() {
           displayName: trimmedName,
           avatarColor,
         }),
+        onWakingUp: (attempt, max) =>
+          setWakingMessage(
+            `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+          ),
       });
+      setWakingMessage(null);
       const data = (await res.json().catch(() => ({}))) as {
         inviteCode?: string;
         error?: string;
@@ -276,7 +289,7 @@ export function ClubsLobbyClient() {
 
     setCreating(true);
     try {
-      const res = await fetch("/api/clubs", {
+      const res = await fetchWithWakeup("/api/clubs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -290,7 +303,12 @@ export function ClubsLobbyClient() {
           displayName: trimmedName,
           avatarColor,
         }),
+        onWakingUp: (attempt, max) =>
+          setWakingMessage(
+            `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+          ),
       });
+      setWakingMessage(null);
       const data = (await res.json().catch(() => ({}))) as {
         club?: { inviteCode: string };
         error?: string;
@@ -390,6 +408,14 @@ export function ClubsLobbyClient() {
           <span>Start a New Club</span>
         </button>
       </div>
+
+      {/* Free-Tier Cold-Start Wakeup Banner */}
+      {wakingMessage && !error && (
+        <div className="mb-5 flex items-center gap-2.5 rounded-xl border border-[#D97706]/35 bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
+          <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-[#D97706]" />
+          <span>{wakingMessage}</span>
+        </div>
+      )}
 
       {/* Error banner */}
       {error && (

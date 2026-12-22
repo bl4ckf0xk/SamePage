@@ -27,12 +27,17 @@ export function ProgressSlider({
   readerName,
   onCommitProgress,
 }: ProgressSliderProps) {
+  const [prevProgress, setPrevProgress] = useState(currentProgress);
   const [draftProgress, setDraftProgress] = useState(currentProgress);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastCommittedRef = useRef(currentProgress);
 
-  useEffect(() => {
+  if (prevProgress !== currentProgress) {
+    setPrevProgress(currentProgress);
     setDraftProgress(currentProgress);
+  }
+
+  useEffect(() => {
     lastCommittedRef.current = currentProgress;
   }, [currentProgress]);
 
