@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import { cookies } from "next/headers";
 import {
   createClient,
@@ -9,6 +10,45 @@ import {
   createServerAuth,
 } from "@aws-amplifygen3/auth-js/server";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
+
+// On local developer networks where dual-stack DNS returns non-routable IPv6 ahead of IPv4,
+// prefer IPv4 so Node undici fetch connects immediately to *.backend.amplify.app and 127.0.0.1.
+if (!process.env.AWS_EXECUTION_ENV) {
+  const mutableDns = dns as typeof dns & { __samepageIpv4Patched?: boolean };
+  if (!mutableDns.__samepageIpv4Patched) {
+    const origLookup = mutableDns.lookup.bind(mutableDns);
+    mutableDns.lookup = ((
+      hostname: string,
+      options: unknown,
+      callback?: unknown
+    ) => {
+      if (typeof options === "function") {
+        return (origLookup as (...args: unknown[]) => unknown)(
+          hostname,
+          { family: 4 },
+          options
+        );
+      }
+      if (typeof options === "number") {
+        return (origLookup as (...args: unknown[]) => unknown)(
+          hostname,
+          options || 4,
+          callback
+        );
+      }
+      const opts =
+        options && typeof options === "object"
+          ? (options as dns.LookupOptions)
+          : {};
+      return (origLookup as (...args: unknown[]) => unknown)(
+        hostname,
+        { ...opts, family: opts.family || 4 },
+        callback
+      );
+    }) as typeof dns.lookup;
+    mutableDns.__samepageIpv4Patched = true;
+  }
+}
 
 export type AmplifyDataClient = ReturnType<typeof createClient>;
 export type AmplifyAdminAuthClient = ReturnType<typeof createServerAdmin>;

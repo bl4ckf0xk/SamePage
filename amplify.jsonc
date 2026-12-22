@@ -1,7 +1,16 @@
 {
   "name": "samepage",
   "env": {
-    "production": {},
+    "production": {
+      "backend": {
+        "auth": {
+          "appName": "SamePage",
+          "emailAndPassword": {
+            "enabled": true
+          }
+        }
+      }
+    },
     "preview": {}
   },
   "deploy": {
@@ -14,7 +23,10 @@
       "appName": "SamePage",
       "emailAndPassword": {
         "enabled": true
-      }
+      },
+      "trustedOrigins": [
+        "http://localhost:3000"
+      ]
     }
   }
 }
