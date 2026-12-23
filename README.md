@@ -7,7 +7,7 @@
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.5-111827.svg)](https://nextjs.org/)
 [![PostgreSQL 17 RLS](https://img.shields.io/badge/PostgreSQL%2017-Row--Level%20Security-336791.svg)](https://www.postgresql.org/docs/17/ddl-rowsecurity.html)
 
-**Quick Judge Links:** [Live App](https://samepage.amplify.app) · [AWS Agent Toolkit Proof](./docs/evidence/agent-toolkit-proof.txt) · [Demo Video Cue Sheet](./docs/submission/VIDEO_RECORDING_CUE_SHEET.md) · [Failures & Fixes Log](./FAILURES.md) · [Backend Resume Runbook](./docs/RESUME.md)
+**Quick Judge Links:** [Live App](https://samepage.amplify.app) · [AWS Agent Toolkit Proof](./docs/evidence/agent-toolkit-proof.txt) · [Failures & Fixes Log](./FAILURES.md) · [Backend Resume Runbook](./docs/RESUME.md)
 
 ---
 
@@ -107,7 +107,7 @@ And to show readers **how many** notes are waiting ahead without leaking a singl
 
 ### Automated Adversarial RLS, Checkpoint & Isolation Suite (`scripts/verify-rls.mjs`)
 
-Because `db query` runs as `amplify_admin` (`BYPASSRLS`), SamePage includes an end-to-end automated verification script that signs up three real ephemeral users through `@aws-amplifygen3/backend-client-js` and asserts all **12 adversarial security invariants** against the live PostgREST Data API and Next.js Route Handlers:
+Because `db query` runs as `amplify_admin` (`BYPASSRLS`), SamePage includes an end-to-end automated verification script that signs up three real ephemeral users through `@aws-amplifygen3/backend-client-js` and asserts all **13 adversarial security invariants** against the live PostgREST Data API and Next.js Route Handlers:
 
 ```bash
 npm run verify:rls
@@ -126,6 +126,7 @@ Assertions verified automatically:
 10. **Proof-of-Read Gate & Zero Answer Leak:** `chapter_checkpoints` leaks `0` answer/hash bytes, direct `INSERT` on `checkpoint_passes` is denied, and direct PostgREST `PATCH /memberships` jumps onto or past a sealed chapter are blocked by `memberships_checkpoint_gate_trg`.
 11. **Target-Only Normalized Unlock:** Submitting `"  The Brass Key!! "` normalizes to `"brass key"`, passes Ch. 17 via SHA-256 verification, and skips an earlier Ch. 15 quiz in one target-only step.
 12. **Break-Seal Accountability & Anti-Wash Immutability:** Breaking a seal records `BROKEN_SEAL` on the club roster and cannot be washed away by submitting the real answer after peeking.
+13. **Direct-Join Guard (`409 / 42501`):** An authenticated non-creator who knows a club's UUID is blocked by `memberships_insert_self` from inserting directly into `public.memberships` outside `join_club_by_code`.
 
 ---
 
@@ -149,7 +150,7 @@ aws amplifygen3 local run
 aws amplifygen3 local migration apply
 aws amplifygen3 local db lint --level error --schema public,private --fail-on error
 
-# 4. Run the automated 12-assertion RLS & checkpoint leak test
+# 4. Run the automated 13-assertion RLS & checkpoint leak test
 npm run verify:rls
 ```
 

@@ -140,7 +140,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     try {
       const result = await fetchFeedData((attempt, max) =>
         setWakingMessage(
-          `Waking up the Free Tier PostgreSQL 17 database from idle… retrying automatically (${attempt}/${max})`
+          `Waking up your reading room… retrying automatically (${attempt}/${max})`
         )
       );
       setWakingMessage(null);

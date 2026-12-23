@@ -463,14 +463,19 @@ export async function fetchClubFeed(
     )
     .reduce((sum, r) => sum + Buffer.byteLength(r.body, "utf8"), 0);
 
-  // Verify 0 answer/hash bytes ever appear on chapter_checkpoints rows over PostgREST
+  // Verify 0 answer/hash bytes (string, array, or object) ever appear on chapter_checkpoints rows
+  const measureLeakedValue = (val: unknown): number => {
+    if (val === undefined || val === null) return 0;
+    return Buffer.byteLength(
+      typeof val === "string" ? val : JSON.stringify(val),
+      "utf8"
+    );
+  };
   const checkpointAnswerBytesOnWire = rawCheckpoints.reduce((sum, row) => {
     const leaked =
-      (typeof row.answer === "string" ? Buffer.byteLength(row.answer) : 0) +
-      (typeof row.answers === "string" ? Buffer.byteLength(row.answers) : 0) +
-      (typeof row.answer_hashes === "string"
-        ? Buffer.byteLength(row.answer_hashes)
-        : 0);
+      measureLeakedValue(row.answer) +
+      measureLeakedValue(row.answers) +
+      measureLeakedValue(row.answer_hashes);
     return sum + leaked;
   }, 0);
 

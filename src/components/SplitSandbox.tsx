@@ -77,7 +77,7 @@ export function SplitSandbox() {
 
   const onWakingUp = useCallback((attempt: number, max: number) => {
     setWakingMessage(
-      `Waking up the Free Tier PostgreSQL 17 database from idle… retrying automatically (${attempt}/${max})`
+      `Waking up your reading room… retrying automatically (${attempt}/${max})`
     );
   }, []);
 

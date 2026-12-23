@@ -5,7 +5,7 @@
  * Proves that Spoiler-Shield Row-Level Security physically withholds future chapter
  * reactions at the database layer via Amplify Gen 3's PostgREST Data API
  * (`@aws-amplifygen3/backend-client-js`) — NEVER via `db query` (which runs as
- * `amplify_admin` with BYPASSRLS) — and verifies 12 adversarial security invariants
+ * `amplify_admin` with BYPASSRLS) — and verifies 13 adversarial security invariants
  * including Proof-of-Read Chapter Checkpoints, Target-Only Gates & Break-Seal Ledgers.
  *
  * Supports both:
@@ -460,7 +460,7 @@ async function main() {
       "CRITICAL SPOILER LEAK: Ch. 14 sentinel found on wire!"
     );
     console.log(
-      "PASS [Assertion 1/12] Zero Spoiler Leak: Leo at Ch. 6 receives ONLY Ch. [3, 6] (0 future bytes on wire)"
+      "PASS [Assertion 1/13] Zero Spoiler Leak: Leo at Ch. 6 receives ONLY Ch. [3, 6] (0 future bytes on wire)"
     );
 
     // =========================================================================
@@ -491,7 +491,7 @@ async function main() {
       `Expected WRITE_CONFLICT error code, got ${leoFutureInsert.error.code}`
     );
     console.log(
-      "PASS [Assertion 2/12] Write Gate: Leo blocked from posting at Ch. 10 while at Ch. 6 (409 WRITE_CONFLICT)"
+      "PASS [Assertion 2/13] Write Gate: Leo blocked from posting at Ch. 10 while at Ch. 6 (409 WRITE_CONFLICT)"
     );
 
     // =========================================================================
@@ -521,7 +521,7 @@ async function main() {
       { progress_unit: 14, locked_count: 1 },
     ]);
     console.log(
-      "PASS [Assertion 3/12] Zero-Leak Vault Counts: RPC returned [{9: 1}, {14: 1}] with zero text columns"
+      "PASS [Assertion 3/13] Zero-Leak Vault Counts: RPC returned [{9: 1}, {14: 1}] with zero text columns"
     );
 
     // =========================================================================
@@ -537,7 +537,7 @@ async function main() {
       `Expected 401 / 42501 for anon query, got status=${anonSelect.status} code=${anonSelect.error?.code}`
     );
     console.log(
-      `PASS [Assertion 4/12] Anon Gate: Unauthenticated read rejected (HTTP ${anonSelect.status}, code ${anonSelect.error.code})`
+      `PASS [Assertion 4/13] Anon Gate: Unauthenticated read rejected (HTTP ${anonSelect.status}, code ${anonSelect.error.code})`
     );
 
     // =========================================================================
@@ -593,7 +593,7 @@ async function main() {
       "Expected 0 locked vaults once Leo reaches Ch. 14"
     );
     console.log(
-      "PASS [Assertion 5/12] Dynamic Time-Capsule Unlock: Advancing Leo to Ch. 14 unlocked Ch. 9 & Ch. 14 in full"
+      "PASS [Assertion 5/13] Dynamic Time-Capsule Unlock: Advancing Leo to Ch. 14 unlocked Ch. 9 & Ch. 14 in full"
     );
 
     // =========================================================================
@@ -645,7 +645,7 @@ async function main() {
       `Expected 42501 / 403 for progress_unit tamper, got status=${progressTamper.status} code=${progressTamper.error.code}`
     );
     console.log(
-      `PASS [Assertion 6/12] Verdict-Only Trigger: Verdict toggle succeeded, body & progress_unit tampering rejected (HTTP ${bodyTamper.status}, code ${bodyTamper.error.code})`
+      `PASS [Assertion 6/13] Verdict-Only Trigger: Verdict toggle succeeded, body & progress_unit tampering rejected (HTTP ${bodyTamper.status}, code ${bodyTamper.error.code})`
     );
 
     // =========================================================================
@@ -736,7 +736,7 @@ async function main() {
       `CRITICAL ISOLATION LEAK: Outsider received vault counts from Club 1: ${JSON.stringify(crossClubVaults.data)}`
     );
     console.log(
-      "PASS [Assertion 7/12] Cross-Club Isolation: 3rd user in Club 2 receives 0 reactions & 0 vault counts from Club 1"
+      "PASS [Assertion 7/13] Cross-Club Isolation: 3rd user in Club 2 receives 0 reactions & 0 vault counts from Club 1"
     );
 
     // =========================================================================
@@ -765,7 +765,7 @@ async function main() {
       `Expected 409/403 for spoofed author_id, got status=${spoofedAuthorInsert.status} code=${spoofedAuthorInsert.error.code}`
     );
     console.log(
-      `PASS [Assertion 8/12] Spoofed Author Guard: Leo blocked from inserting with Maya's author_id (HTTP ${spoofedAuthorInsert.status}, code ${spoofedAuthorInsert.error.code})`
+      `PASS [Assertion 8/13] Spoofed Author Guard: Leo blocked from inserting with Maya's author_id (HTTP ${spoofedAuthorInsert.status}, code ${spoofedAuthorInsert.error.code})`
     );
 
     // =========================================================================
@@ -810,7 +810,7 @@ async function main() {
       `Expected HTTP 403 for sandboxActor=maya on real club even with valid sandbox cookie, got ${withCookieGuardRes.status}`
     );
     console.log(
-      "PASS [Assertion 9/12] Non-Sandbox Actor Guard: /api/clubs/[realCode]/feed?sandboxActor=maya returned HTTP 403 (with & without sandbox cookie)"
+      "PASS [Assertion 9/13] Non-Sandbox Actor Guard: /api/clubs/[realCode]/feed?sandboxActor=maya returned HTTP 403 (with & without sandbox cookie)"
     );
 
     // =========================================================================
@@ -914,7 +914,7 @@ async function main() {
       "Expected memberships_checkpoint_gate_trg to reject overshooting sealed Ch. 17 to Ch. 18"
     );
     console.log(
-      "PASS [Assertion 10/12] Proof-of-Read Gate: 0 answer bytes on wire, forged pass denied, direct slider/overshoot bypass blocked by trigger"
+      "PASS [Assertion 10/13] Proof-of-Read Gate: 0 answer bytes on wire, forged pass denied, direct slider/overshoot bypass blocked by trigger"
     );
 
     // =========================================================================
@@ -948,7 +948,7 @@ async function main() {
     assert.equal(rightAttempt.data?.passMode, "VERIFIED");
     assert.equal(rightAttempt.data?.currentProgress, 17);
     console.log(
-      "PASS [Assertion 11/12] Target-Only Checkpoint Unlock: Normalized 'The Brass Key!!' -> 'brass key' verified Ch. 17 & skipped Ch. 15 quiz"
+      "PASS [Assertion 11/13] Target-Only Checkpoint Unlock: Normalized 'The Brass Key!!' -> 'brass key' verified Ch. 17 & skipped Ch. 15 quiz"
     );
 
     // =========================================================================
@@ -1003,10 +1003,30 @@ async function main() {
       { user_id: leoUserId, progress_unit: 18, pass_mode: "BROKEN_SEAL" },
     ]);
     console.log(
-      "PASS [Assertion 12/12] Break-Seal Accountability: 'BROKEN_SEAL' recorded on roster & immune to post-peek answer washing\n"
+      "PASS [Assertion 12/13] Break-Seal Accountability: 'BROKEN_SEAL' recorded on roster & immune to post-peek answer washing"
     );
 
-    console.log("ALL 12 POSTGRESQL 17 RLS, CHECKPOINT & ISOLATION ASSERTIONS PASSED");
+    // =========================================================================
+    // ASSERTION 13: Direct Membership Insert Bypass Blocked (Invite-Code Guard)
+    // =========================================================================
+    const directJoinBypass = await outsiderClient
+      .from("memberships")
+      .insert({
+        club_id: clubId,
+        display_name: "Sneaky Outsider",
+        avatar_color: "#B91C1C",
+        current_progress: 14,
+      })
+      .select();
+    assert.ok(
+      directJoinBypass.error,
+      "Expected memberships_insert_self RLS to block non-creator direct INSERT by club UUID"
+    );
+    console.log(
+      `PASS [Assertion 13/13] Direct-Join Guard: Non-creator outsider blocked from inserting directly into memberships by club UUID (HTTP ${directJoinBypass.status}, code ${directJoinBypass.error.code})\n`
+    );
+
+    console.log("ALL 13 POSTGRESQL 17 RLS, CHECKPOINT & ISOLATION ASSERTIONS PASSED");
   } finally {
     console.log("\nTeardown: Cleaning up ephemeral club rows and test users...");
     if (outsiderClubId) {

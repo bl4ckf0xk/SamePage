@@ -237,9 +237,11 @@ export function ProgressSlider({
         setFailedAttempts(nextAttempts);
         setShakeKey((k) => k + 1);
         setChallengeError(
-          nextAttempts >= 2
-            ? "Still doesn't match the wax seal. Check the hint or use 'Break Seal & Peek' below."
-            : "Doesn't match the author's seal yet — case, punctuation & 'a/the' are ignored."
+          outcome.reason === "RATE_LIMITED"
+            ? "Too many wrong guesses in 5 minutes. Wait a few minutes or use 'Break Seal & Peek' below."
+            : nextAttempts >= 2
+              ? "Still doesn't match the wax seal. Check the hint or use 'Break Seal & Peek' below."
+              : "Doesn't match the author's seal yet — case, punctuation & 'a/the' are ignored."
         );
       }
     } finally {

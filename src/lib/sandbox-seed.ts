@@ -178,7 +178,7 @@ export const MAYA_CH14_CHECKPOINT = {
   question:
     "What substance kept page 44 of Harbor Master Finch's ledger dry inside the iron safe?",
   answers: ["beeswax", "wax", "bees wax", "beeswax envelope"],
-  hint: "Starts with B — bees make it (demo answer: beeswax)",
+  hint: "Starts with B — bees make it (check Maya's Ch. 14 note on the left)",
 } as const;
 
 let cachedActorIds: SandboxActorIds | null = null;
@@ -193,13 +193,18 @@ function getSandboxActorPassword(): string {
   ) {
     return process.env.SANDBOX_ACTOR_PASSWORD;
   }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Missing SANDBOX_ACTOR_PASSWORD (>= 12 chars) in production environment. Set it with: aws amplifygen3 var set SANDBOX_ACTOR_PASSWORD --secret"
+    );
+  }
   const { publishableKey } = getAmplifyBackendConfig();
   const digest = crypto
     .createHmac("sha256", publishableKey)
     .update("samepage-sandbox-actor-v1")
     .digest("base64url")
     .slice(0, 20);
-  // Guarantees >= 24 chars with uppercase, lowercase, digits, and symbol
+  // Local-development-only fallback (>= 24 chars with uppercase, lowercase, digits, and symbol)
   return `SpSbx!${digest}9A`;
 }
 

@@ -72,6 +72,43 @@ export function RlsProofDrawer({
   const withheld = rls?.lockedRowsWithheldByPostgres ?? 0;
   const unlocked = rls?.unlockedRowsReturnedByPostgres ?? 0;
   const seals = rls?.sealedCheckpointsActive ?? 0;
+
+  // Independently verify spoiler & answer bytes on the client-received JSON payload
+  const encoder = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+  const byteLen = (val: unknown): number => {
+    if (val === undefined || val === null) return 0;
+    const str = typeof val === "string" ? val : JSON.stringify(val);
+    return encoder ? encoder.encode(str).length : str.length;
+  };
+  const clientSpoilerBytes = feed
+    ? feed.unlockedReactions
+        .filter(
+          (r) =>
+            r.authorId !== feed.membership.userId &&
+            r.progressUnit > feed.membership.currentProgress
+        )
+        .reduce((sum, r) => sum + byteLen(r.body), 0)
+    : 0;
+  const clientAnswerBytes = feed
+    ? feed.checkpoints.reduce((sum, cp) => {
+        const rec = cp as unknown as Record<string, unknown>;
+        return (
+          sum +
+          byteLen(rec.answer) +
+          byteLen(rec.answers) +
+          byteLen(rec.answer_hashes) +
+          byteLen(rec.answerHashes)
+        );
+      }, 0)
+    : 0;
+  const spoilerBytes = Math.max(
+    rls?.futureSpoilerBytesOnWire ?? 0,
+    clientSpoilerBytes
+  );
+  const answerBytes = Math.max(
+    rls?.checkpointAnswerBytesOnWire ?? 0,
+    clientAnswerBytes
+  );
   const rawJson = feed ? JSON.stringify(feed, null, 2) : "{}";
 
   const handleCopy = async () => {
@@ -114,8 +151,14 @@ export function RlsProofDrawer({
             <span className="hidden text-[#A8A29E] sm:inline">•</span>
             <span className="hidden text-[#E7E0D6] sm:inline">
               {withheld} Future {withheld === 1 ? "Note" : "Notes"} Withheld{" "}
-              <span className="text-[#34D399]">
-                (0 Spoiler &amp; 0 Answer Bytes on Wire)
+              <span
+                className={
+                  spoilerBytes === 0 && answerBytes === 0
+                    ? "text-[#34D399]"
+                    : "text-[#F87171]"
+                }
+              >
+                ({spoilerBytes} Spoiler &amp; {answerBytes} Answer Bytes on Wire)
               </span>
             </span>
           </div>
@@ -193,12 +236,24 @@ export function RlsProofDrawer({
                   <span>|</span>
                   <span>
                     spoilerBytes:{" "}
-                    <strong className="text-[#34D399]">0</strong>
+                    <strong
+                      className={
+                        spoilerBytes === 0 ? "text-[#34D399]" : "text-[#F87171]"
+                      }
+                    >
+                      {spoilerBytes}
+                    </strong>
                   </span>
                   <span>|</span>
                   <span>
                     answerBytes:{" "}
-                    <strong className="text-[#34D399]">0</strong>
+                    <strong
+                      className={
+                        answerBytes === 0 ? "text-[#34D399]" : "text-[#F87171]"
+                      }
+                    >
+                      {answerBytes}
+                    </strong>
                   </span>
                 </div>
 
