@@ -1,0 +1,28 @@
+=== SamePage Phase 0: AWS Agent Toolkit Proof ===
+Timestamp (UTC): 2026-12-22T17:01:05Z
+AWS CLI: aws-cli/2.43.0 Python/3.14.10 Darwin/27.3.0 exe/arm64
+Node.js: v26.3.0
+
+$ aws --region us-east-1 agent-toolkit add-skill --skill-name aws-amplify
+  aws-amplify is already installed (v3) at /Users/bl4ckf0xk/.agents/skills/aws-amplify. Run "aws agent-toolkit update-skill --skill-name aws-amplify" to update, or remove it first to reinstall.
+  aws-amplify is already installed (v3) at /Users/bl4ckf0xk/.claude/skills/aws-amplify. Run "aws agent-toolkit update-skill --skill-name aws-amplify" to update, or remove it first to reinstall.
+  aws-amplify is already installed (v3) at /Users/bl4ckf0xk/.cursor/skills/aws-amplify. Run "aws agent-toolkit update-skill --skill-name aws-amplify" to update, or remove it first to reinstall.
+
+$ aws --region us-east-1 agent-toolkit list-installed-skills (aws-amplify entries)
+            "agent": "Universal (Codex, Devin, Gemini CLI, OpenCode, Windsurf)",
+            "name": "aws-amplify",
+            "path": "/Users/bl4ckf0xk/.agents/skills/aws-amplify/SKILL.md"
+        },
+        {
+--
+            "agent": "Claude Code",
+            "name": "aws-amplify",
+            "path": "/Users/bl4ckf0xk/.claude/skills/aws-amplify/SKILL.md"
+        },
+        {
+--
+            "agent": "Cursor",
+            "name": "aws-amplify",
+            "path": "/Users/bl4ckf0xk/.cursor/skills/aws-amplify/SKILL.md"
+        },
+        {

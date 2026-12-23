@@ -26,16 +26,19 @@ const KIND_META = {
     label: "Reaction",
     icon: MessageSquare,
     badgeClass: "bg-[#F5F0E8] text-[#57534E] border-[#E7E0D6]",
+    edgeClass: "border-l-[#D6CCC0]",
   },
   THEORY: {
     label: "Theory",
     icon: Sparkles,
-    badgeClass: "bg-[#FEF3C7]/75 text-[#92400E] border-[#F59E0B]/30",
+    badgeClass: "bg-[#FEF3C7]/85 text-[#92400E] border-[#F59E0B]/35",
+    edgeClass: "border-l-[#D97706]",
   },
   QUOTE: {
     label: "Quote",
     icon: Quote,
-    badgeClass: "bg-[#EDE9FE]/60 text-[#5B21B6] border-[#C4B5FD]/50",
+    badgeClass: "bg-[#EDE9FE]/70 text-[#5B21B6] border-[#C4B5FD]/55",
+    edgeClass: "border-l-[#7C3AED]",
   },
 } as const;
 
@@ -72,17 +75,19 @@ export function ReactionCard({
           ? { animationDelay: `${Math.min(revealIndex * 90, 540)}ms` }
           : undefined
       }
-      className={`rounded-xl border bg-[#FFFDF9] p-3.5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] transition-colors ${
+      className={`rounded-xl border border-l-[3px] bg-[#FFFDF9] p-3.5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] transition-all ${
+        kindInfo.edgeClass
+      } ${
         isNewlyUnlocked
           ? "animate-capsule-unlock border-[#D97706]"
-          : "border-[#E7E0D6] hover:border-[#D6CCC0]"
+          : "border-[#E7E0D6] hover:border-[#D6CCC0] hover:shadow-[0_3px_10px_rgba(28,25,23,0.05)]"
       }`}
     >
       {/* Card Header */}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold text-white"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold text-white shadow-2xs"
             style={{ backgroundColor: authorColor }}
             aria-hidden="true"
           >
@@ -113,7 +118,7 @@ export function ReactionCard({
 
       {/* Note Body */}
       {reaction.kind === "QUOTE" ? (
-        <blockquote className="border-l-2 border-[#D97706] pl-3 font-serif text-[15.5px] italic leading-relaxed text-[#1C1917]">
+        <blockquote className="rounded-r-lg bg-[#FAF7F2]/70 py-1.5 pr-2.5 pl-3 font-serif text-[15.5px] italic leading-relaxed text-[#1C1917]">
           {reaction.body}
         </blockquote>
       ) : (

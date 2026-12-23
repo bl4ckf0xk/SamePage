@@ -1,13 +1,13 @@
 # SamePage
 
-> **A spoiler-free book, show, anime, and game club where every reaction, quote, and theory is locked to an exact Chapter or Episode — enforced physically by AWS Amplify Gen 3 Managed PostgreSQL 17 Row-Level Security.**
+> **A spoiler-free book, show, anime, and game club where every reaction, quote, and theory is locked to an exact Chapter or Episode — and twist chapters can be wax-sealed with Proof-of-Read Checkpoints — enforced physically by AWS Amplify Gen 3 Managed PostgreSQL 17 Row-Level Security & Triggers.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
 [![Built with AWS Amplify Gen 3](https://img.shields.io/badge/AWS-Amplify%20Gen%203-FF9900.svg)](https://aws.amazon.com/amplify/)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.5-111827.svg)](https://nextjs.org/)
 [![PostgreSQL 17 RLS](https://img.shields.io/badge/PostgreSQL%2017-Row--Level%20Security-336791.svg)](https://www.postgresql.org/docs/17/ddl-rowsecurity.html)
 
-**Quick Judge Links:** [Live App](https://samepage.amplify.app) · [AWS Agent Toolkit Proof](./docs/evidence/agent-toolkit-proof.txt) · [Failures & Fixes Log](./FAILURES.md) · [Backend Resume Runbook](./docs/RESUME.md)
+**Quick Judge Links:** [Live App](https://samepage.amplify.app) · [AWS Agent Toolkit Proof](./docs/evidence/agent-toolkit-proof.txt) · [Demo Video Cue Sheet](./docs/submission/VIDEO_RECORDING_CUE_SHEET.md) · [Failures & Fixes Log](./FAILURES.md) · [Backend Resume Runbook](./docs/RESUME.md)
 
 ---
 
@@ -18,10 +18,10 @@
 - **Preview Environment (Live):** [https://preview-reaz--samepage.amplify.app](https://preview-reaz--samepage.amplify.app)
 
 Visit the home page (`/`) to test the **Live Split-Screen Judge Sandbox** immediately with zero login:
-1. **Left Pane — Maya Lin (`Chapter 14 of 20`)**: Click **"Drop a Ch. 14 Plot Twist"** (or write your own spoiler).
-2. **Right Pane — Leo Vance (`Chapter 6 of 20`)**: Watch Leo's amber Chapter 14 vault badge increment live while **0 bytes** of Maya's spoiler cross the wire.
-3. **Inspect the Wire Proof Drawer** at the bottom of the screen to view Leo's raw JSON response (`futureSpoilerBytesOnWire: 0`) alongside the active PostgreSQL 17 RLS policy.
-4. **Slide Leo forward to Chapter 14** to watch the time-capsule notes unlock live from Postgres, then click **Finale Recap Card** to export a retina PNG of *"Theory vs. Reality"* directly from HTML5 Canvas.
+1. **Left Pane — Maya Lin (`Chapter 14 of 20`)**: Click **"+ Drop a Ch. 14 Plot Twist"** (or click **Ch. 14 Sealed** to customize Maya's Proof-of-Read checkpoint).
+2. **Right Pane — Leo Vance (`Chapter 6 of 20`)**: Watch Leo's sealed Chapter 14 vault badge increment live on his annotated bookmark rail while **0 bytes** of Maya's spoiler or checkpoint answer cross the wire.
+3. **Inspect the Wire Proof Drawer** at the bottom of the screen to view Leo's raw JSON response (`futureSpoilerBytesOnWire: 0`, `checkpointAnswerBytesOnWire: 0`) alongside the active PostgreSQL 17 RLS policy and progress-gate trigger.
+4. **Slide Leo forward to Chapter 14**: Chapters 9 and 12 unlock freely, then **Maya's Ch. 14 Proof-of-Read Seal** intercepts the jump so Leo cannot cheat the slider! Type `beeswax` to earn **`Verified Ch. 14`** (or click **Break Seal & Peek** to stamp a **`Broke Seal (Ch. 14)`** badge on Maya's roster), then export a retina **Finale Recap Card** PNG directly from HTML5 Canvas.
 
 ---
 
@@ -29,7 +29,7 @@ Visit the home page (`/`) to test the **Live Split-Screen Judge Sandbox** immedi
 
 Friends rarely read books, watch shows, or play story-driven games at the exact same pace. Group chats either force fast readers to bite their tongue for weeks (forgetting their best reactions) or accidentally ruin twists for friends who are three chapters behind.
 
-Most "spoiler-tag" apps hide text with CSS (`blur()`) or client-side filters — meaning the spoiler is still sitting in the JSON response on the network tab. **SamePage** enforces spoiler protection at the **database engine level**: if you are on Chapter 6, PostgreSQL 17 literally refuses to return rows from Chapter 9, 12, or 14.
+Most "spoiler-tag" apps hide text with CSS (`blur()`) or client-side filters — meaning the spoiler is still sitting in the JSON response on the network tab — and let impatient readers freely drag a progress bar ahead without reading. **SamePage** enforces both spoiler hiding and Proof-of-Read checkpoints at the **database engine level**: if you are on Chapter 6, PostgreSQL 17 literally refuses to return rows from Chapter 9, 12, or 14, and blocks advancing your progress past a wax-sealed twist chapter until you verify a normalized story answer (or log an audited `BROKEN_SEAL` badge).
 
 ---
 
@@ -38,21 +38,21 @@ Most "spoiler-tag" apps hide text with CSS (`blur()`) or client-side filters —
 ```mermaid
 flowchart LR
   subgraph Client["Browser (Next.js 16 App Router + Tailwind v4)"]
-    Sandbox["/ Split-Screen Judge Sandbox\n(Maya Ch. 14 vs Leo Ch. 6)"]
-    Rooms["/clubs & /club/[code]\n(Real Authenticated Clubs)"]
+    Sandbox["/ Split-Screen Judge Sandbox\n(Maya Ch. 14 Seal vs Leo Ch. 6)"]
+    Rooms["/clubs & /club/[code]\n(Real Clubs + Proof-of-Read Seals)"]
     Canvas["HTML5 Canvas\nFinale Recap PNG Export"]
   end
 
   subgraph Server["Next.js Route Handlers (Amplify Gen 3 SSR)"]
     AuthBridge["/api/auth/*\n(Cookie Session Bridge)"]
     SandboxAPI["/api/sandbox/*\n(Per-Visitor Isolated Club Cookie)"]
-    ClubAPI["/api/clubs/*\n(User-Scoped JWT Data Client)"]
+    ClubAPI["/api/clubs/*\n(Feed, Progress, Reactions & Checkpoints)"]
   end
 
   subgraph AmplifyBackend["AWS Amplify Gen 3 Managed Backend"]
     Auth["Managed Auth\n(Email + Password JWTs)"]
     PostgREST["PostgREST Data API\n(Role: authenticated)"]
-    PG[("PostgreSQL 17\nSpoiler-Shield RLS Policies\n+ Zero-Leak Vault RPCs")]
+    PG[("PostgreSQL 17\nSpoiler-Shield RLS + Checkpoint Trigger\n+ Zero-Leak Vault & Seal RPCs")]
   end
 
   Sandbox --> SandboxAPI
@@ -64,20 +64,21 @@ flowchart LR
 
   AuthBridge --> Auth
   SandboxAPI -->|"SigV4 Admin (Seed/Reset Only)"| PG
-  ClubAPI -->|"User JWT (RLS Enforced)"| PostgREST
+  ClubAPI -->|"User JWT (RLS & Triggers Enforced)"| PostgREST
   PostgREST --> PG
 ```
 
 ### Security & Resilience Highlights
 - **True Database-Level Spoiler Shield:** Zero TypeScript spoiler filtering in `fetchClubFeed()` — all queries execute as PostgreSQL role `authenticated` with the caller's JWT.
-- **Zero-Grant `anon` Posture:** `public.clubs`, `public.memberships`, and `public.reactions` grant `SELECT/INSERT/UPDATE/DELETE` strictly to `authenticated`, with zero grants to `anon`.
+- **Zero-Leak Proof-of-Read Checkpoints (`private.checkpoint_secrets`):** Ahead readers can seal twist chapters with short-answer story questions. Answers are normalized (case, punctuation, and leading `a/an/the` stripped) and SHA-256 hashed inside `private.checkpoint_secrets` (`0` answer bytes ever reach the browser).
+- **Target-Only Trigger Gate & "Break Seal" Accountability:** `memberships_checkpoint_gate_trg` blocks direct PostgREST `PATCH /memberships` jumps past the highest unpassed checkpoint in `(old_progress, new_progress]`. Binge readers only answer the single highest target checkpoint, while an optional **Break Seal & Peek** escape hatch prevents edition-mismatch deadlocks by recording an immutable `BROKEN_SEAL` badge visible to the club.
+- **Zero-Grant `anon` Posture:** `public.clubs`, `public.memberships`, `public.reactions`, `public.chapter_checkpoints`, and `public.checkpoint_passes` grant access strictly to `authenticated` (with `checkpoint_passes` strictly read-only `SELECT` so passes can never be forged outside `SECURITY DEFINER` RPCs).
 - **Per-Visitor Isolated Sandbox:** Each visitor receives a private `is_sandbox = true` copy of *"The Glass Lighthouse"* scoped to an HTTP-only `samepage_sandbox_club` cookie, with automatic 24-hour stale sandbox cleanup.
-- **Hardened HTTP Headers:** Framework-level `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and a strict `Content-Security-Policy` whose `connect-src` dynamically allows only `'self'` and the deployed `AMPLIFY_BACKEND_URL` origin.
-- **Free-Tier Cold-Start Resilience:** Automatic `503 DB_UNAVAILABLE` backoff retry (`src/lib/fetch-with-wakeup.ts`) with a non-intrusive UI wakeup banner when the serverless database resumes from idle.
+- **Hardened HTTP Headers & Cold-Start Resilience:** Dynamic `Content-Security-Policy` `connect-src` + automatic `503 DB_UNAVAILABLE` backoff retry (`src/lib/fetch-with-wakeup.ts`).
 
 ---
 
-## How PostgreSQL 17 RLS Physically Prevents Spoiler Leaks
+## How PostgreSQL 17 Physically Prevents Spoiler Leaks & Slider Cheating
 
 Every row in `public.reactions` is protected by `spoiler_shield_select` and `spoiler_shield_insert` in [`migrations/20261222173946_init_samepage.sql`](./migrations/20261222173946_init_samepage.sql):
 
@@ -93,37 +94,20 @@ CREATE POLICY "spoiler_shield_select"
   );
 ```
 
-To show readers **how many** notes are waiting ahead without leaking a single byte of text, `public.get_locked_vault_counts(p_club_id UUID)` runs as `SECURITY DEFINER` with `SET search_path = ''`, resolves the caller internally via `(SELECT auth.uid())`, and returns **only** `{ progress_unit, locked_count }`:
+To stop impatient readers from simply dragging their progress slider past a sealed chapter (or overshooting Ch. 14 by sliding to Ch. 15), `memberships_checkpoint_gate_trg` in [`migrations/20261223053636_add_proof_of_read_checkpoints.sql`](./migrations/20261223053636_add_proof_of_read_checkpoints.sql) enforces **Target-Only Proof-of-Read Verification** directly on `public.memberships`:
 
 ```sql
-CREATE OR REPLACE FUNCTION public.get_locked_vault_counts(p_club_id UUID)
-RETURNS TABLE(progress_unit INT, locked_count BIGINT)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
-AS $$
-  SELECT r.progress_unit, COUNT(*)::BIGINT AS locked_count
-  FROM public.reactions r
-  WHERE r.club_id = p_club_id
-    AND EXISTS (
-      SELECT 1 FROM public.memberships m_check
-      WHERE m_check.club_id = p_club_id
-        AND m_check.user_id = (SELECT auth.uid())
-    )
-    AND r.author_id <> (SELECT auth.uid())
-    AND r.progress_unit > COALESCE((
-      SELECT m.current_progress
-      FROM public.memberships m
-      WHERE m.club_id = p_club_id
-        AND m.user_id = (SELECT auth.uid())
-      LIMIT 1
-    ), 0)
-  GROUP BY r.progress_unit
-  ORDER BY r.progress_unit ASC;
-$$;
+CREATE TRIGGER memberships_checkpoint_gate_trg
+  BEFORE INSERT OR UPDATE ON public.memberships
+  FOR EACH ROW
+  EXECUTE FUNCTION private.enforce_checkpoint_gate_on_progress();
 ```
 
-### Automated Adversarial RLS & Isolation Suite (`scripts/verify-rls.mjs`)
+And to show readers **how many** notes are waiting ahead without leaking a single byte of text, `public.get_locked_vault_counts(p_club_id UUID)` runs as `SECURITY DEFINER` with `SET search_path = ''` and returns **only** `{ progress_unit, locked_count }`.
 
-Because `db query` runs as `amplify_admin` (`BYPASSRLS`), SamePage includes an end-to-end automated verification script that signs up three real ephemeral users through `@aws-amplifygen3/backend-client-js` and asserts all **9 adversarial security invariants** against the live PostgREST Data API and Next.js Route Handlers:
+### Automated Adversarial RLS, Checkpoint & Isolation Suite (`scripts/verify-rls.mjs`)
+
+Because `db query` runs as `amplify_admin` (`BYPASSRLS`), SamePage includes an end-to-end automated verification script that signs up three real ephemeral users through `@aws-amplifygen3/backend-client-js` and asserts all **12 adversarial security invariants** against the live PostgREST Data API and Next.js Route Handlers:
 
 ```bash
 npm run verify:rls
@@ -134,11 +118,14 @@ Assertions verified automatically:
 2. **Write Gate (`409 WRITE_CONFLICT`):** Leo is blocked by `spoiler_shield_insert` when attempting to post a Chapter 10 note while at Chapter 6.
 3. **Zero-Leak Vault Counts:** `rpc('get_locked_vault_counts')` returns only chapter numbers and counts (`Ch. 9: 1`, `Ch. 14: 1`).
 4. **Anonymous Gate (`401 / 42501`):** Unauthenticated `anon` queries to `reactions` are rejected.
-5. **Dynamic Time-Capsule Unlock:** Updating Leo's `current_progress` to `14` immediately unlocks Maya's Chapter 9 and Chapter 14 notes.
+5. **Dynamic Time-Capsule Unlock:** Updating Leo's `current_progress` to `14` (when unsealed) unlocks Maya's Chapter 9 and Chapter 14 notes.
 6. **Verdict-Only Trigger (`42501`):** Leo can mark a fellow member's unlocked theory verdict, but altering `body` or `progress_unit` is rejected by `reactions_verdict_only_update_trg`.
 7. **Cross-Club Read Isolation:** A 3rd authenticated user in a separate club receives `0` reactions and `0` locked vault counts from Club 1.
 8. **Spoofed `author_id` Insert Guard:** Leo attempting to `INSERT` a reaction with Maya's `author_id` is rejected by `spoiler_shield_insert`.
-9. **Non-Sandbox Actor Guard (`HTTP 403`):** Calling `/api/clubs/[realClubCode]/feed?sandboxActor=maya` on a real (`is_sandbox = false`) club returns `HTTP 403`, both with and without a valid `samepage_sandbox_club` cookie.
+9. **Non-Sandbox Actor Guard (`HTTP 403`):** Calling `/api/clubs/[realClubCode]/feed?sandboxActor=maya` on a real (`is_sandbox = false`) club returns `HTTP 403`.
+10. **Proof-of-Read Gate & Zero Answer Leak:** `chapter_checkpoints` leaks `0` answer/hash bytes, direct `INSERT` on `checkpoint_passes` is denied, and direct PostgREST `PATCH /memberships` jumps onto or past a sealed chapter are blocked by `memberships_checkpoint_gate_trg`.
+11. **Target-Only Normalized Unlock:** Submitting `"  The Brass Key!! "` normalizes to `"brass key"`, passes Ch. 17 via SHA-256 verification, and skips an earlier Ch. 15 quiz in one target-only step.
+12. **Break-Seal Accountability & Anti-Wash Immutability:** Breaking a seal records `BROKEN_SEAL` on the club roster and cannot be washed away by submitting the real answer after peeking.
 
 ---
 
@@ -162,7 +149,7 @@ aws amplifygen3 local run
 aws amplifygen3 local migration apply
 aws amplifygen3 local db lint --level error --schema public,private --fail-on error
 
-# 4. Run the automated two-user RLS leak test
+# 4. Run the automated 12-assertion RLS & checkpoint leak test
 npm run verify:rls
 ```
 

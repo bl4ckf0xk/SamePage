@@ -173,6 +173,14 @@ export const THE_GLASS_LIGHTHOUSE_NOTES: readonly CanonicalSeedNote[] = [
   },
 ];
 
+export const MAYA_CH14_CHECKPOINT = {
+  progressUnit: 14,
+  question:
+    "What substance kept page 44 of Harbor Master Finch's ledger dry inside the iron safe?",
+  answers: ["beeswax", "wax", "bees wax", "beeswax envelope"],
+  hint: "Starts with B — bees make it (demo answer: beeswax)",
+} as const;
+
 let cachedActorIds: SandboxActorIds | null = null;
 let ensureActorsPromise: Promise<SandboxActorIds> | null = null;
 const cachedActorClients = new Map<SandboxActor, CachedActorContext>();
@@ -455,12 +463,51 @@ export async function provisionSandboxClub(): Promise<{
     );
   }
 
+  await seedCanonicalSandboxCheckpoint(clubId);
+
   cleanupStaleSandboxClubs();
 
   return {
     clubId,
     inviteCode: createdClub.invite_code,
   };
+}
+
+/**
+ * Seeds Maya's canonical Ch. 14 Proof-of-Read checkpoint via Maya's authenticated
+ * Data API client (`upsert_chapter_checkpoint` RPC) so SHA-256 hashes land in `private.checkpoint_secrets`.
+ */
+async function seedCanonicalSandboxCheckpoint(clubId: string): Promise<void> {
+  try {
+    const mayaCtx = await getSandboxActorClient("maya");
+    const { error } = await mayaCtx.client.rpc("upsert_chapter_checkpoint", {
+      p_club_id: clubId,
+      p_progress_unit: MAYA_CH14_CHECKPOINT.progressUnit,
+      p_question: MAYA_CH14_CHECKPOINT.question,
+      p_answers: [...MAYA_CH14_CHECKPOINT.answers],
+      p_hint: MAYA_CH14_CHECKPOINT.hint,
+    });
+    if (error) {
+      if (isDatabaseUnavailableError(error)) {
+        throw createDbUnavailableError(error.message);
+      }
+      // Tolerate unmigrated schema gracefully during rolling local dev
+      const code = String(error.code ?? "");
+      const msg = String(error.message ?? "");
+      if (
+        code !== "PGRST202" &&
+        code !== "42883" &&
+        !msg.includes("upsert_chapter_checkpoint")
+      ) {
+        console.warn("[sandbox checkpoint seed] warning:", error.message);
+      }
+    }
+  } catch (err) {
+    if (isDatabaseUnavailableError(err)) {
+      throw err;
+    }
+    console.warn("[sandbox checkpoint seed] skipped:", err);
+  }
 }
 
 /**
@@ -535,6 +582,12 @@ export async function resetSandboxClub(cookieClubId?: string): Promise<{
         );
       }
 
+      // Clear any checkpoint passes & checkpoints before resetting memberships to Ch. 14 / Ch. 6
+      await Promise.all([
+        adminDb.from("checkpoint_passes").delete().eq("club_id", clubId),
+        adminDb.from("chapter_checkpoints").delete().eq("club_id", clubId),
+      ]);
+
       const nowIso = new Date().toISOString();
       const { error: membersError } = await adminDb.from("memberships").upsert(
         [
@@ -577,6 +630,8 @@ export async function resetSandboxClub(cookieClubId?: string): Promise<{
           `Failed to re-seed sandbox reactions: ${insertError.message}`
         );
       }
+
+      await seedCanonicalSandboxCheckpoint(clubId);
 
       return {
         clubId,

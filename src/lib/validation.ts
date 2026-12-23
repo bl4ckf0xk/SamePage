@@ -5,12 +5,18 @@ export const UNIT_LABELS = ["Chapter", "Episode", "Part", "Act"] as const;
 export const REACTION_KINDS = ["REACTION", "THEORY", "QUOTE"] as const;
 export const THEORY_VERDICTS = ["PENDING", "NAILED_IT", "AGED_POORLY"] as const;
 export const SANDBOX_ACTORS = ["maya", "leo"] as const;
+export const CHECKPOINT_PASS_MODES = [
+  "AUTHORED",
+  "VERIFIED",
+  "BROKEN_SEAL",
+] as const;
 
 export type MediaType = (typeof MEDIA_TYPES)[number];
 export type UnitLabel = (typeof UNIT_LABELS)[number];
 export type ReactionKind = (typeof REACTION_KINDS)[number];
 export type TheoryVerdict = (typeof THEORY_VERDICTS)[number];
 export type SandboxActor = (typeof SANDBOX_ACTORS)[number];
+export type CheckpointPassMode = (typeof CHECKPOINT_PASS_MODES)[number];
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 
@@ -128,6 +134,68 @@ export const UpdateVerdictSchema = z.object({
     .optional(),
 });
 
+export const UpsertCheckpointSchema = z.object({
+  progressUnit: z
+    .number()
+    .int("Chapter/episode must be a whole number.")
+    .min(1, "Chapter/episode must be at least 1.")
+    .max(500, "Chapter/episode cannot exceed 500."),
+  question: z
+    .string()
+    .trim()
+    .min(4, "Checkpoint question must be at least 4 characters.")
+    .max(240, "Checkpoint question must be 240 characters or fewer."),
+  answers: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1, "Answer cannot be empty.")
+        .max(80, "Each accepted answer must be 80 characters or fewer.")
+    )
+    .min(1, "Provide at least one accepted short answer.")
+    .max(8, "Provide at most 8 accepted answer aliases."),
+  hint: z
+    .string()
+    .trim()
+    .max(140, "Hint must be 140 characters or fewer.")
+    .nullable()
+    .optional(),
+});
+
+export const ResolveCheckpointSchema = z
+  .object({
+    checkpointUnit: z
+      .number()
+      .int("Checkpoint unit must be a whole number.")
+      .min(1, "Checkpoint unit must be at least 1.")
+      .max(500, "Checkpoint unit cannot exceed 500."),
+    targetProgress: z
+      .number()
+      .int("Target progress must be a whole number.")
+      .min(1, "Target progress must be at least 1.")
+      .max(500, "Target progress cannot exceed 500."),
+    answer: z
+      .string()
+      .trim()
+      .max(120, "Answer must be 120 characters or fewer.")
+      .optional()
+      .default(""),
+    breakSeal: z.boolean().optional().default(false),
+  })
+  .refine((data) => data.targetProgress >= data.checkpointUnit, {
+    message: "Target progress must be at or after the checkpoint unit.",
+    path: ["targetProgress"],
+  });
+
+export const DeleteCheckpointSchema = z.object({
+  progressUnit: z
+    .number()
+    .int("Checkpoint unit must be a whole number.")
+    .min(1, "Checkpoint unit must be at least 1.")
+    .max(500, "Checkpoint unit cannot exceed 500."),
+});
+
 export interface ClubSummary {
   id: string;
   inviteCode: string;
@@ -174,6 +242,25 @@ export interface LockedVault {
   lockedCount: number;
 }
 
+export interface ChapterCheckpoint {
+  id: string;
+  clubId: string;
+  progressUnit: number;
+  createdBy: string;
+  createdByName: string;
+  question: string;
+  hint: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CheckpointPass {
+  userId: string;
+  progressUnit: number;
+  passMode: CheckpointPassMode;
+  createdAt: string;
+}
+
 export interface RlsProof {
   engine: string;
   postgresRole: "authenticated";
@@ -183,6 +270,8 @@ export interface RlsProof {
   unlockedRowsReturnedByPostgres: number;
   lockedRowsWithheldByPostgres: number;
   futureSpoilerBytesOnWire: number;
+  sealedCheckpointsActive: number;
+  checkpointAnswerBytesOnWire: number;
   verifiedAt: string;
 }
 
@@ -192,6 +281,8 @@ export interface ClubFeedResponse {
   members: ClubMember[];
   unlockedReactions: ReactionItem[];
   lockedVaults: LockedVault[];
+  checkpoints: ChapterCheckpoint[];
+  checkpointPasses: CheckpointPass[];
   rlsProof: RlsProof;
 }
 

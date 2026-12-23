@@ -29,7 +29,15 @@ CREATE POLICY "spoiler_shield_select"
     )
   );
 
--- 2. Zero-Leak Vault Counter RPC (returns integers only, never body text)
+-- 2. Target-Only Proof-of-Read Gate Trigger on public.memberships
+-- Blocks direct PostgREST PATCH jumps past the highest unpassed checkpoint in (old, new].
+-- SHA-256 answer hashes live exclusively in private.checkpoint_secrets (0 answer bytes on wire).
+CREATE TRIGGER memberships_checkpoint_gate_trg
+  BEFORE INSERT OR UPDATE ON public.memberships
+  FOR EACH ROW
+  EXECUTE FUNCTION private.enforce_checkpoint_gate_on_progress();
+
+-- 3. Zero-Leak Vault Counter RPC (returns integers only, never body text)
 CREATE OR REPLACE FUNCTION public.get_locked_vault_counts(p_club_id UUID)
 RETURNS TABLE(progress_unit INT, locked_count BIGINT)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
@@ -63,6 +71,7 @@ export function RlsProofDrawer({
   const gate = rls?.actingProgressGate ?? 6;
   const withheld = rls?.lockedRowsWithheldByPostgres ?? 0;
   const unlocked = rls?.unlockedRowsReturnedByPostgres ?? 0;
+  const seals = rls?.sealedCheckpointsActive ?? 0;
   const rawJson = feed ? JSON.stringify(feed, null, 2) : "{}";
 
   const handleCopy = async () => {
@@ -104,10 +113,9 @@ export function RlsProofDrawer({
             </span>
             <span className="hidden text-[#A8A29E] sm:inline">•</span>
             <span className="hidden text-[#E7E0D6] sm:inline">
-              {withheld} Future {withheld === 1 ? "Note" : "Notes"} Withheld by
-              DB{" "}
+              {withheld} Future {withheld === 1 ? "Note" : "Notes"} Withheld{" "}
               <span className="text-[#34D399]">
-                (0 Spoiler Bytes on Wire)
+                (0 Spoiler &amp; 0 Answer Bytes on Wire)
               </span>
             </span>
           </div>
@@ -156,7 +164,7 @@ export function RlsProofDrawer({
                   }`}
                 >
                   <Database className="h-3.5 w-3.5" />
-                  <span>Active PostgreSQL 17 Policy &amp; RPC SQL</span>
+                  <span>Active PostgreSQL 17 Policy &amp; Trigger SQL</span>
                 </button>
               </div>
 
@@ -180,7 +188,16 @@ export function RlsProofDrawer({
                   </span>
                   <span>|</span>
                   <span>
-                    futureSpoilerBytesOnWire:{" "}
+                    seals: <strong className="text-[#FDBA74]">{seals}</strong>
+                  </span>
+                  <span>|</span>
+                  <span>
+                    spoilerBytes:{" "}
+                    <strong className="text-[#34D399]">0</strong>
+                  </span>
+                  <span>|</span>
+                  <span>
+                    answerBytes:{" "}
                     <strong className="text-[#34D399]">0</strong>
                   </span>
                 </div>

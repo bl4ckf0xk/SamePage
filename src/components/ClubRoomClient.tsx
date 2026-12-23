@@ -8,7 +8,9 @@ import {
   ArrowRight,
   BookOpen,
   Check,
+  CheckCircle2,
   Copy,
+  Eye,
   Image as ImageIcon,
   KeyRound,
   Loader2,
@@ -19,13 +21,18 @@ import {
   Unlock,
 } from "lucide-react";
 import type {
+  CheckpointPassMode,
   ClubFeedResponse,
   ReactionItem,
   ReactionKind,
   TheoryVerdict,
 } from "@/lib/validation";
 import { FinaleCardModal } from "@/components/FinaleCardModal";
-import { ProgressSlider } from "@/components/ProgressSlider";
+import {
+  ProgressSlider,
+  type ResolveCheckpointOutcome,
+  type ResolveCheckpointPayload,
+} from "@/components/ProgressSlider";
 import { ReactionCard } from "@/components/ReactionCard";
 import { ReactionComposer } from "@/components/ReactionComposer";
 import { RlsProofDrawer } from "@/components/RlsProofDrawer";
@@ -62,6 +69,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   // Room interaction state
   const [isUpdatingProgress, setIsUpdatingProgress] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
+  const [isSavingCheckpoint, setIsSavingCheckpoint] = useState(false);
   const [postError, setPostError] = useState<string | null>(null);
   const [updatingVerdictId, setUpdatingVerdictId] = useState<string | null>(
     null
@@ -81,38 +89,50 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
         fetchWithWakeup("/api/auth/me", { cache: "no-store", onWakingUp }),
       ]);
 
-    let suggestedName = "";
-    if (meRes.ok) {
-      const meData = (await meRes.json().catch(() => ({}))) as {
-        user?: { name?: string | null; email?: string | null } | null;
+      let suggestedName = "";
+      if (meRes.ok) {
+        const meData = (await meRes.json().catch(() => ({}))) as {
+          user?: { name?: string | null; email?: string | null } | null;
+        };
+        suggestedName =
+          meData.user?.name?.trim() || meData.user?.email?.split("@")[0] || "";
+      }
+
+      if (feedRes.status === 401) {
+        return {
+          status: "unauthenticated" as const,
+          suggestedName,
+          feed: null,
+          error: null,
+        };
+      }
+
+      if (feedRes.status === 403 || feedRes.status === 404) {
+        return {
+          status: "not_member" as const,
+          suggestedName,
+          feed: null,
+          error: null,
+        };
+      }
+
+      const data = (await feedRes.json().catch(() => ({}))) as ClubFeedResponse & {
+        error?: string;
       };
-      suggestedName =
-        meData.user?.name?.trim() || meData.user?.email?.split("@")[0] || "";
-    }
 
-    if (feedRes.status === 401) {
-      return { status: "unauthenticated" as const, suggestedName, feed: null, error: null };
-    }
+      if (!feedRes.ok) {
+        return {
+          status: "error" as const,
+          suggestedName,
+          feed: null,
+          error: data.error || "Unable to load club feed.",
+        };
+      }
 
-    if (feedRes.status === 403 || feedRes.status === 404) {
-      return { status: "not_member" as const, suggestedName, feed: null, error: null };
-    }
-
-    const data = (await feedRes.json().catch(() => ({}))) as ClubFeedResponse & {
-      error?: string;
-    };
-
-    if (!feedRes.ok) {
-      return {
-        status: "error" as const,
-        suggestedName,
-        feed: null,
-        error: data.error || "Unable to load club feed.",
-      };
-    }
-
-    return { status: "ok" as const, suggestedName, feed: data, error: null };
-  }, [code]);
+      return { status: "ok" as const, suggestedName, feed: data, error: null };
+    },
+    [code]
+  );
 
   const loadFeed = useCallback(async () => {
     setLoading(true);
@@ -166,6 +186,42 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
       active = false;
     };
   }, [fetchFeedData]);
+
+  const applyFeedUnlockTransition = (
+    nextFeed: ClubFeedResponse,
+    unlocked: string[],
+    prefixNote?: string
+  ) => {
+    setFeed(nextFeed);
+    if (unlocked.length > 0) {
+      setNewlyUnlockedIds(unlocked);
+      const unitLabel = nextFeed.club.unitLabel;
+      const unlockedUnits = Array.from(
+        new Set(
+          nextFeed.unlockedReactions
+            .filter((r) => unlocked.includes(r.id))
+            .map((r) => r.progressUnit)
+        )
+      ).sort((a, b) => a - b);
+      const label =
+        unlockedUnits.length === 1
+          ? `${unitLabel} ${unlockedUnits[0]}`
+          : `${unitLabel}s ${unlockedUnits[0]}–${
+              unlockedUnits[unlockedUnits.length - 1]
+            }`;
+      setUnlockBanner(
+        `${prefixNote ? `${prefixNote} ` : "Time-capsule unlocked! "}PostgreSQL released ${
+          unlocked.length
+        } ${unlocked.length === 1 ? "note" : "notes"} from ${label}.`
+      );
+    } else if (prefixNote) {
+      setNewlyUnlockedIds([]);
+      setUnlockBanner(prefixNote);
+    } else {
+      setNewlyUnlockedIds([]);
+      setUnlockBanner(null);
+    }
+  };
 
   const handleJoinFromInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -251,39 +307,149 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
         throw new Error(data.error || "Failed to update progress.");
       }
 
-      setFeed(data.feed);
-      const unlocked = data.newlyUnlockedIds ?? [];
-      if (unlocked.length > 0) {
-        setNewlyUnlockedIds(unlocked);
-        const unitLabel = data.feed.club.unitLabel;
-        const unlockedUnits = Array.from(
-          new Set(
-            data.feed.unlockedReactions
-              .filter((r) => unlocked.includes(r.id))
-              .map((r) => r.progressUnit)
-          )
-        ).sort((a, b) => a - b);
-        const label =
-          unlockedUnits.length === 1
-            ? `${unitLabel} ${unlockedUnits[0]}`
-            : `${unitLabel}s ${unlockedUnits[0]}–${
-                unlockedUnits[unlockedUnits.length - 1]
-              }`;
-        setUnlockBanner(
-          `Time-capsule unlocked! PostgreSQL released ${unlocked.length} ${
-            unlocked.length === 1 ? "note" : "notes"
-          } from ${label}.`
-        );
-      } else {
-        setNewlyUnlockedIds([]);
-        setUnlockBanner(null);
-      }
+      applyFeedUnlockTransition(data.feed, data.newlyUnlockedIds ?? []);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update progress."
       );
     } finally {
       setIsUpdatingProgress(false);
+    }
+  };
+
+  const handleResolveCheckpoint = async (
+    payload: ResolveCheckpointPayload
+  ): Promise<ResolveCheckpointOutcome> => {
+    setError(null);
+    try {
+      const res = await fetchWithWakeup(
+        `/api/clubs/${encodeURIComponent(code)}/checkpoints`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          onWakingUp: (attempt, max) =>
+            setWakingMessage(
+              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+            ),
+        }
+      );
+      setWakingMessage(null);
+      const data = (await res.json().catch(() => ({}))) as {
+        passed?: boolean;
+        reason?: string;
+        passMode?: CheckpointPassMode;
+        feed?: ClubFeedResponse;
+        newlyUnlockedIds?: string[];
+        error?: string;
+      };
+
+      if (!res.ok) {
+        setError(data.error || "Could not verify chapter checkpoint.");
+        return { passed: false, reason: "ERROR" };
+      }
+
+      if (!data.passed || !data.feed) {
+        return { passed: false, reason: data.reason ?? "WRONG_ANSWER" };
+      }
+
+      const unitLabel = data.feed.club.unitLabel;
+      const prefix =
+        data.passMode === "BROKEN_SEAL"
+          ? `Seal broken on ${unitLabel} ${payload.checkpointUnit} (marked on roster).`
+          : `Proof-of-Read verified for ${unitLabel} ${payload.checkpointUnit}!`;
+      applyFeedUnlockTransition(
+        data.feed,
+        data.newlyUnlockedIds ?? [],
+        prefix
+      );
+      return { passed: true };
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Network error while verifying."
+      );
+      return { passed: false, reason: "NETWORK_ERROR" };
+    }
+  };
+
+  const handleSaveCheckpoint = async (payload: {
+    progressUnit: number;
+    question: string;
+    answers: string[];
+    hint: string | null;
+  }): Promise<boolean> => {
+    setIsSavingCheckpoint(true);
+    setPostError(null);
+    try {
+      const res = await fetchWithWakeup(
+        `/api/clubs/${encodeURIComponent(code)}/checkpoints`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          onWakingUp: (attempt, max) =>
+            setWakingMessage(
+              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+            ),
+        }
+      );
+      setWakingMessage(null);
+      const data = (await res.json().catch(() => ({}))) as {
+        feed?: ClubFeedResponse;
+        error?: string;
+      };
+      if (!res.ok || !data.feed) {
+        setPostError(data.error || "Could not save chapter checkpoint.");
+        return false;
+      }
+      setFeed(data.feed);
+      return true;
+    } catch (err) {
+      setPostError(
+        err instanceof Error ? err.message : "Network error saving seal."
+      );
+      return false;
+    } finally {
+      setIsSavingCheckpoint(false);
+    }
+  };
+
+  const handleDeleteCheckpoint = async (
+    progressUnit: number
+  ): Promise<boolean> => {
+    setIsSavingCheckpoint(true);
+    setPostError(null);
+    try {
+      const res = await fetchWithWakeup(
+        `/api/clubs/${encodeURIComponent(code)}/checkpoints`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ progressUnit }),
+          onWakingUp: (attempt, max) =>
+            setWakingMessage(
+              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+            ),
+        }
+      );
+      setWakingMessage(null);
+      const data = (await res.json().catch(() => ({}))) as {
+        feed?: ClubFeedResponse;
+        error?: string;
+      };
+      if (!res.ok || !data.feed) {
+        setPostError(data.error || "Could not remove chapter checkpoint.");
+        return false;
+      }
+      setFeed(data.feed);
+      return true;
+    } catch (err) {
+      setPostError(
+        err instanceof Error ? err.message : "Network error removing seal."
+      );
+      return false;
+    } finally {
+      setIsSavingCheckpoint(false);
     }
   };
 
@@ -358,6 +524,32 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
       map.set(m.userId, m.avatarColor);
     }
     return map;
+  }, [feed]);
+
+  const checkpointByUnit = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const cp of feed?.checkpoints ?? []) {
+      map.set(cp.progressUnit, cp.createdByName);
+    }
+    return map;
+  }, [feed]);
+
+  // Summarize each member's broken seals vs verified passes for the Reader Roster
+  const memberSealBadges = useMemo(() => {
+    const brokenMap = new Map<string, number[]>();
+    const verifiedMap = new Map<string, number[]>();
+    for (const p of feed?.checkpointPasses ?? []) {
+      if (p.passMode === "BROKEN_SEAL") {
+        const arr = brokenMap.get(p.userId) ?? [];
+        arr.push(p.progressUnit);
+        brokenMap.set(p.userId, arr);
+      } else if (p.passMode === "VERIFIED") {
+        const arr = verifiedMap.get(p.userId) ?? [];
+        arr.push(p.progressUnit);
+        verifiedMap.set(p.userId, arr);
+      }
+    }
+    return { brokenMap, verifiedMap };
   }, [feed]);
 
   const newlyUnlockedSet = useMemo(
@@ -561,7 +753,15 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     );
   }
 
-  const { club, membership, members, lockedVaults, rlsProof } = feed;
+  const {
+    club,
+    membership,
+    members,
+    lockedVaults,
+    checkpoints,
+    checkpointPasses,
+    rlsProof,
+  } = feed;
   const shortUnit =
     club.unitLabel === "Chapter"
       ? "Ch."
@@ -601,6 +801,15 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
                     <ShieldCheck className="h-3.5 w-3.5" />
                     RLS Enforced
                   </span>
+                  {checkpoints.length > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FFEDD5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#9A3412]">
+                      <KeyRound className="h-3 w-3" />
+                      {checkpoints.length}{" "}
+                      {checkpoints.length === 1
+                        ? "Proof Seal"
+                        : "Proof Seals"}
+                    </span>
+                  )}
                 </div>
                 <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
                   {club.title}
@@ -646,7 +855,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
               </div>
             </div>
 
-            {/* Member Progress Roster Strip */}
+            {/* Member Progress & Accountability Roster Strip */}
             <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#E7E0D6]/80 pt-3.5">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
                 Readers ({members.length}):
@@ -659,6 +868,19 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
                   .slice(0, 2)
                   .toUpperCase();
                 const isMe = m.id === membership.id;
+                const brokenUnits =
+                  memberSealBadges.brokenMap.get(m.userId) ?? [];
+                const verifiedUnits =
+                  memberSealBadges.verifiedMap.get(m.userId) ?? [];
+                const latestBroken =
+                  brokenUnits.length > 0
+                    ? brokenUnits[brokenUnits.length - 1]
+                    : null;
+                const latestVerified =
+                  verifiedUnits.length > 0
+                    ? verifiedUnits[verifiedUnits.length - 1]
+                    : null;
+
                 return (
                   <span
                     key={m.id}
@@ -678,6 +900,25 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
                     <span className="font-mono text-[11px] text-[#92400E]">
                       {shortUnit} {m.currentProgress}
                     </span>
+                    {latestBroken !== null ? (
+                      <span
+                        title={`${m.displayName} broke the Proof-of-Read seal on ${club.unitLabel} ${brokenUnits.join(", ")}`}
+                        data-testid={`roster-broke-seal-${m.userId}`}
+                        className="inline-flex items-center gap-0.5 rounded-full bg-[#FFEDD5] px-1.5 py-0.2 font-mono text-[10px] font-semibold text-[#9A3412]"
+                      >
+                        <Eye className="h-2.5 w-2.5" />
+                        Broke Seal ({shortUnit} {latestBroken})
+                      </span>
+                    ) : latestVerified !== null ? (
+                      <span
+                        title={`${m.displayName} verified Proof-of-Read up to ${club.unitLabel} ${latestVerified}`}
+                        data-testid={`roster-verified-seal-${m.userId}`}
+                        className="inline-flex items-center gap-0.5 rounded-full bg-[#D1FAE5] px-1.5 py-0.2 font-mono text-[10px] font-semibold text-[#065F46]"
+                      >
+                        <CheckCircle2 className="h-2.5 w-2.5 text-[#059669]" />
+                        Verified
+                      </span>
+                    ) : null}
                   </span>
                 );
               })}
@@ -692,15 +933,20 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
           </div>
         )}
 
-        {/* Personal Progress Slider */}
+        {/* Personal Progress Slider + Bookmark Rail + Wax-Seal Gate */}
         <ProgressSlider
           currentProgress={membership.currentProgress}
           totalUnits={club.totalUnits}
           unitLabel={club.unitLabel}
           lockedVaults={lockedVaults}
+          checkpoints={checkpoints}
+          checkpointPasses={checkpointPasses}
+          members={members}
+          actingUserId={membership.userId}
           accentColor={club.coverAccent}
           isUpdating={isUpdatingProgress}
           onCommitProgress={(next) => void handleCommitProgress(next)}
+          onResolveCheckpoint={handleResolveCheckpoint}
         />
 
         {/* Unlock Banner */}
@@ -724,19 +970,24 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
                 {withheldCount === 1 ? "note is" : "notes are"}
               </strong>{" "}
               physically locked inside PostgreSQL 17. Advance your slider or
-              tap an amber vault pill above to unlock them.
+              answer a wax-sealed checkpoint above to unlock them.
             </p>
           </div>
         )}
 
-        {/* Reaction Composer */}
+        {/* Reaction Composer + Proof-of-Read Seal Drawer */}
         <ReactionComposer
           unitLabel={club.unitLabel}
           currentProgress={membership.currentProgress}
           actorName={membership.displayName}
+          actingUserId={membership.userId}
+          checkpoints={checkpoints}
           isSubmitting={isPosting}
+          isSavingCheckpoint={isSavingCheckpoint}
           error={postError}
           onSubmit={handlePostReaction}
+          onSaveCheckpoint={handleSaveCheckpoint}
+          onDeleteCheckpoint={handleDeleteCheckpoint}
         />
 
         {/* Chapter-Grouped Unlocked Stream */}
@@ -753,39 +1004,50 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
               </p>
             </div>
           ) : (
-            groupedReactions.map((group) => (
-              <div key={group.unit} className="space-y-2.5">
-                <div className="flex items-center gap-3">
-                  <h2 className="font-serif text-lg font-semibold text-[#1C1917]">
-                    {club.unitLabel} {group.unit}
-                  </h2>
-                  <div className="h-px flex-1 bg-[#E7E0D6]" />
-                  <span className="font-mono text-[11px] text-[#57534E]">
-                    {group.items.length}{" "}
-                    {group.items.length === 1 ? "note" : "notes"}
-                  </span>
-                </div>
+            groupedReactions.map((group) => {
+              const sealedBy = checkpointByUnit.get(group.unit);
+              return (
+                <div key={group.unit} className="space-y-2.5">
+                  <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-serif text-lg font-semibold text-[#1C1917]">
+                        {club.unitLabel} {group.unit}
+                      </h2>
+                      {sealedBy && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#9A3412]/30 bg-[#FFEDD5]/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#9A3412]">
+                          <KeyRound className="h-2.5 w-2.5" />
+                          Sealed by {sealedBy}
+                        </span>
+                      )}
+                    </div>
+                    <div className="h-px flex-1 bg-[#E7E0D6]" />
+                    <span className="font-mono text-[11px] text-[#57534E]">
+                      {group.items.length}{" "}
+                      {group.items.length === 1 ? "note" : "notes"}
+                    </span>
+                  </div>
 
-                <div className="space-y-2.5">
-                  {group.items.map((reaction, idx) => (
-                    <ReactionCard
-                      key={reaction.id}
-                      reaction={reaction}
-                      unitLabel={club.unitLabel}
-                      isNewlyUnlocked={newlyUnlockedSet.has(reaction.id)}
-                      revealIndex={idx}
-                      canToggleVerdict={reaction.kind === "THEORY"}
-                      isUpdatingVerdict={updatingVerdictId === reaction.id}
-                      authorColor={
-                        memberColorMap.get(reaction.authorId) ??
-                        club.coverAccent
-                      }
-                      onToggleVerdict={handleToggleVerdict}
-                    />
-                  ))}
+                  <div className="space-y-2.5">
+                    {group.items.map((reaction, idx) => (
+                      <ReactionCard
+                        key={reaction.id}
+                        reaction={reaction}
+                        unitLabel={club.unitLabel}
+                        isNewlyUnlocked={newlyUnlockedSet.has(reaction.id)}
+                        revealIndex={idx}
+                        canToggleVerdict={reaction.kind === "THEORY"}
+                        isUpdatingVerdict={updatingVerdictId === reaction.id}
+                        authorColor={
+                          memberColorMap.get(reaction.authorId) ??
+                          club.coverAccent
+                        }
+                        onToggleVerdict={handleToggleVerdict}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </section>
       </main>

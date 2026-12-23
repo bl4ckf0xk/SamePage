@@ -7,6 +7,12 @@ import {
 } from "@/lib/club-service";
 import { UpdateProgressSchema, formatZodError } from "@/lib/validation";
 
+function parseRequiredCheckpointUnit(message?: string): number | null {
+  if (!message) return null;
+  const match = message.match(/CHECKPOINT_REQUIRED:(\d+)/);
+  return match?.[1] ? Number(match[1]) : null;
+}
+
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ code: string }> }
@@ -49,7 +55,7 @@ export async function PATCH(
       );
     }
 
-    const { client, user, club } = resolved;
+    const { client, user, club, membership } = resolved;
 
     // Snapshot reaction IDs visible before updating progress (under RLS).
     const beforeRes = await client
@@ -87,14 +93,54 @@ export async function PATCH(
 
     if (updateError || !updatedMember) {
       const unavailable = isDatabaseUnavailableError(updateError);
+      if (unavailable) {
+        return NextResponse.json(
+          {
+            error:
+              "Database is waking up from idle. Please retry in a few seconds.",
+            code: "DB_UNAVAILABLE",
+          },
+          { status: 503 }
+        );
+      }
+
+      // Check if PostgreSQL trigger `memberships_checkpoint_gate_trg` blocked the jump
+      let requiredUnit = parseRequiredCheckpointUnit(updateError?.message);
+      if (
+        !requiredUnit &&
+        currentProgress > Number(membership.current_progress)
+      ) {
+        const { data: gateRow } = await client
+          .from("chapter_checkpoints")
+          .select("progress_unit")
+          .eq("club_id", club.id)
+          .gt("progress_unit", Number(membership.current_progress))
+          .lte("progress_unit", currentProgress)
+          .neq("created_by", user.id)
+          .order("progress_unit", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (gateRow && typeof gateRow.progress_unit === "number") {
+          requiredUnit = Number(gateRow.progress_unit);
+        }
+      }
+
+      if (requiredUnit) {
+        return NextResponse.json(
+          {
+            code: "CHECKPOINT_REQUIRED",
+            requiredCheckpointUnit: requiredUnit,
+            error: `${club.unit_label} ${requiredUnit} is sealed with a Proof-of-Read checkpoint.`,
+          },
+          { status: 409 }
+        );
+      }
+
       return NextResponse.json(
         {
-          error: unavailable
-            ? "Database is waking up from idle. Please retry in a few seconds."
-            : updateError?.message || "Failed to update progress.",
-          ...(unavailable ? { code: "DB_UNAVAILABLE" } : {}),
+          error: updateError?.message || "Failed to update progress.",
         },
-        { status: unavailable ? 503 : 500 }
+        { status: 500 }
       );
     }
 

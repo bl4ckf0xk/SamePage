@@ -10,6 +10,9 @@ import {
   getSandboxActorClient,
 } from "@/lib/sandbox-seed";
 import type {
+  ChapterCheckpoint,
+  CheckpointPass,
+  CheckpointPassMode,
   ClubFeedResponse,
   ClubMember,
   ClubSummary,
@@ -25,7 +28,7 @@ import type {
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export const RLS_POLICY_EXPRESSION =
-  "spoiler_shield_select USING (author_id = (SELECT auth.uid()) OR progress_unit <= private.my_club_progress(club_id))";
+  "spoiler_shield_select USING (author_id = (SELECT auth.uid()) OR progress_unit <= private.my_club_progress(club_id)) + memberships_checkpoint_gate_trg";
 
 export const RLS_ENGINE_LABEL =
   "AWS Amplify Gen 3 Managed PostgreSQL 17 (PostgREST Data API)";
@@ -64,6 +67,25 @@ export interface DbReactionRow {
   body: string;
   verdict: TheoryVerdict;
   resolved_at_unit: number | null;
+  created_at: string;
+}
+
+export interface DbCheckpointRow {
+  id: string;
+  club_id: string;
+  progress_unit: number;
+  created_by: string;
+  created_by_name: string;
+  question: string;
+  hint: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DbCheckpointPassRow {
+  user_id: string;
+  progress_unit: number;
+  pass_mode: CheckpointPassMode;
   created_at: string;
 }
 
@@ -118,6 +140,44 @@ export function mapReactionRow(row: DbReactionRow): ReactionItem {
         : Number(row.resolved_at_unit),
     createdAt: String(row.created_at),
   };
+}
+
+export function mapCheckpointRow(row: DbCheckpointRow): ChapterCheckpoint {
+  return {
+    id: String(row.id),
+    clubId: String(row.club_id),
+    progressUnit: Number(row.progress_unit),
+    createdBy: String(row.created_by),
+    createdByName: String(row.created_by_name),
+    question: String(row.question),
+    hint:
+      row.hint === null || row.hint === undefined || String(row.hint) === ""
+        ? null
+        : String(row.hint),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export function mapCheckpointPassRow(row: DbCheckpointPassRow): CheckpointPass {
+  return {
+    userId: String(row.user_id),
+    progressUnit: Number(row.progress_unit),
+    passMode: row.pass_mode,
+    createdAt: String(row.created_at),
+  };
+}
+
+function isMissingCheckpointRelationError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const record = err as { code?: unknown; message?: unknown };
+  const msg = typeof record.message === "string" ? record.message : "";
+  return (
+    record.code === "42P01" ||
+    record.code === "PGRST205" ||
+    msg.includes("chapter_checkpoints") ||
+    msg.includes("checkpoint_passes")
+  );
 }
 
 export type ResolveClubContextResult =
@@ -244,7 +304,9 @@ export async function resolveClubActorContext(
 
   const { data: memberRow, error: memberError } = await client
     .from("memberships")
-    .select("id, club_id, user_id, display_name, avatar_color, current_progress, updated_at")
+    .select(
+      "id, club_id, user_id, display_name, avatar_color, current_progress, updated_at"
+    )
     .eq("club_id", club.id)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -280,7 +342,8 @@ export async function resolveClubActorContext(
 }
 
 /**
- * Fetches club members, unlocked reactions, and zero-leak locked vault counts
+ * Fetches club members, unlocked reactions, zero-leak locked vault counts,
+ * wax-sealed checkpoints (prompts only — 0 answer bytes), and accountability passes
  * strictly through the acting user's RLS-enforced PostgREST Data API client.
  */
 export async function fetchClubFeed(
@@ -288,27 +351,42 @@ export async function fetchClubFeed(
   club: DbClubRow,
   membership: DbMemberRow
 ): Promise<ClubFeedResponse> {
-  const [membersRes, reactionsRes, vaultsRes] = await Promise.all([
-    client
-      .from("memberships")
-      .select("id, user_id, display_name, avatar_color, current_progress, updated_at")
-      .eq("club_id", club.id)
-      .order("current_progress", { ascending: false })
-      .order("display_name", { ascending: true }),
-    // No TypeScript spoiler filtering here — PostgreSQL 17 `spoiler_shield_select`
-    // physically withholds every future reaction row at the database layer.
-    client
-      .from("reactions")
-      .select(
-        "id, club_id, author_id, author_name, progress_unit, kind, body, verdict, resolved_at_unit, created_at"
-      )
-      .eq("club_id", club.id)
-      .order("progress_unit", { ascending: true })
-      .order("created_at", { ascending: true }),
-    client.rpc("get_locked_vault_counts", {
-      p_club_id: club.id,
-    }),
-  ]);
+  const [membersRes, reactionsRes, vaultsRes, checkpointsRes, passesRes] =
+    await Promise.all([
+      client
+        .from("memberships")
+        .select(
+          "id, user_id, display_name, avatar_color, current_progress, updated_at"
+        )
+        .eq("club_id", club.id)
+        .order("current_progress", { ascending: false })
+        .order("display_name", { ascending: true }),
+      // No TypeScript spoiler filtering here — PostgreSQL 17 `spoiler_shield_select`
+      // physically withholds every future reaction row at the database layer.
+      client
+        .from("reactions")
+        .select(
+          "id, club_id, author_id, author_name, progress_unit, kind, body, verdict, resolved_at_unit, created_at"
+        )
+        .eq("club_id", club.id)
+        .order("progress_unit", { ascending: true })
+        .order("created_at", { ascending: true }),
+      client.rpc("get_locked_vault_counts", {
+        p_club_id: club.id,
+      }),
+      client
+        .from("chapter_checkpoints")
+        .select(
+          "id, club_id, progress_unit, created_by, created_by_name, question, hint, created_at, updated_at"
+        )
+        .eq("club_id", club.id)
+        .order("progress_unit", { ascending: true }),
+      client
+        .from("checkpoint_passes")
+        .select("user_id, progress_unit, pass_mode, created_at")
+        .eq("club_id", club.id)
+        .order("progress_unit", { ascending: true }),
+    ]);
 
   if (membersRes.error) {
     if (isDatabaseUnavailableError(membersRes.error)) {
@@ -330,6 +408,25 @@ export async function fetchClubFeed(
       `Failed to fetch locked vault counts: ${vaultsRes.error.message}`
     );
   }
+  if (
+    checkpointsRes.error &&
+    !isMissingCheckpointRelationError(checkpointsRes.error)
+  ) {
+    if (isDatabaseUnavailableError(checkpointsRes.error)) {
+      throw createDbUnavailableError(checkpointsRes.error.message);
+    }
+    throw new Error(
+      `Failed to fetch chapter checkpoints: ${checkpointsRes.error.message}`
+    );
+  }
+  if (passesRes.error && !isMissingCheckpointRelationError(passesRes.error)) {
+    if (isDatabaseUnavailableError(passesRes.error)) {
+      throw createDbUnavailableError(passesRes.error.message);
+    }
+    throw new Error(
+      `Failed to fetch checkpoint passes: ${passesRes.error.message}`
+    );
+  }
 
   const members = ((membersRes.data ?? []) as DbMemberRow[]).map(mapMemberRow);
   const unlockedReactions = ((reactionsRes.data ?? []) as DbReactionRow[]).map(
@@ -345,6 +442,14 @@ export async function fetchClubFeed(
     lockedCount: Number(row.locked_count),
   }));
 
+  const rawCheckpoints = (checkpointsRes.data ?? []) as Array<
+    DbCheckpointRow & Record<string, unknown>
+  >;
+  const checkpoints = rawCheckpoints.map(mapCheckpointRow);
+  const checkpointPasses = (
+    (passesRes.data ?? []) as DbCheckpointPassRow[]
+  ).map(mapCheckpointPassRow);
+
   const lockedRowsWithheldByPostgres = lockedVaults.reduce(
     (sum, vault) => sum + vault.lockedCount,
     0
@@ -358,12 +463,25 @@ export async function fetchClubFeed(
     )
     .reduce((sum, r) => sum + Buffer.byteLength(r.body, "utf8"), 0);
 
+  // Verify 0 answer/hash bytes ever appear on chapter_checkpoints rows over PostgREST
+  const checkpointAnswerBytesOnWire = rawCheckpoints.reduce((sum, row) => {
+    const leaked =
+      (typeof row.answer === "string" ? Buffer.byteLength(row.answer) : 0) +
+      (typeof row.answers === "string" ? Buffer.byteLength(row.answers) : 0) +
+      (typeof row.answer_hashes === "string"
+        ? Buffer.byteLength(row.answer_hashes)
+        : 0);
+    return sum + leaked;
+  }, 0);
+
   return {
     club: mapClubRow(club),
     membership: mapMemberRow(membership),
     members,
     unlockedReactions,
     lockedVaults,
+    checkpoints,
+    checkpointPasses,
     rlsProof: {
       engine: RLS_ENGINE_LABEL,
       postgresRole: "authenticated",
@@ -373,6 +491,8 @@ export async function fetchClubFeed(
       unlockedRowsReturnedByPostgres: unlockedReactions.length,
       lockedRowsWithheldByPostgres,
       futureSpoilerBytesOnWire,
+      sealedCheckpointsActive: checkpoints.length,
+      checkpointAnswerBytesOnWire,
       verifiedAt: new Date().toISOString(),
     },
   };

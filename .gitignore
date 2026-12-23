@@ -48,6 +48,9 @@ next-env.d.ts
 .swc
 
 docs/*
+!docs/evidence/
+!docs/evidence/agent-toolkit-proof.txt
+!docs/RESUME.md
 .agent/*
 /.amplify/
 

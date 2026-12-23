@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   JetBrains_Mono,
   Newsreader,
@@ -28,11 +28,33 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#FAF7F2",
+  colorScheme: "light",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://samepage.amplify.app"),
-  title: "SamePage — Spoiler-Free Book, Show & Anime Clubs",
+  applicationName: "SamePage",
+  title: {
+    default: "SamePage — Spoiler-Free Book, Show & Anime Clubs",
+    template: "%s · SamePage",
+  },
   description:
     "Drop reactions, quotes, and theories tied to your exact chapter or episode. AWS Amplify Gen 3 PostgreSQL 17 Row-Level Security physically withholds every future note until you get there.",
+  keywords: [
+    "spoiler-free book club",
+    "watch club",
+    "anime club",
+    "reading tracker",
+    "PostgreSQL RLS",
+    "AWS Amplify Gen 3",
+  ],
+  appleWebApp: {
+    capable: true,
+    title: "SamePage",
+    statusBarStyle: "default",
+  },
   openGraph: {
     type: "website",
     url: "https://samepage.amplify.app",
@@ -41,6 +63,14 @@ export const metadata: Metadata = {
       "SamePage — Spoiler-Free Book & Show Clubs Enforced in PostgreSQL 17 RLS",
     description:
       "0 spoiler bytes on the wire. Drop chapter-locked reactions and theories on AWS Amplify Gen 3 Managed PostgreSQL 17.",
+    images: [
+      {
+        url: "/og-cover.png",
+        width: 1200,
+        height: 630,
+        alt: "SamePage Split-Screen Sandbox showing Maya at Chapter 14 and Leo's locked Chapter 14 vault",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
@@ -48,6 +78,7 @@ export const metadata: Metadata = {
       "SamePage — Spoiler-Free Book & Show Clubs Enforced in PostgreSQL 17 RLS",
     description:
       "0 spoiler bytes on the wire. Drop chapter-locked reactions and theories on AWS Amplify Gen 3 Managed PostgreSQL 17.",
+    images: ["/og-cover.png"],
   },
 };
 

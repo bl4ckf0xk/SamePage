@@ -6,7 +6,10 @@ import {
   AlertTriangle,
   ArrowRight,
   BookMarked,
+  CheckCircle2,
+  Eye,
   Image as ImageIcon,
+  KeyRound,
   Lock,
   RefreshCw,
   RotateCcw,
@@ -15,12 +18,17 @@ import {
   Unlock,
 } from "lucide-react";
 import type {
+  CheckpointPassMode,
   ClubFeedResponse,
   ReactionKind,
   TheoryVerdict,
 } from "@/lib/validation";
 import { FinaleCardModal } from "@/components/FinaleCardModal";
-import { ProgressSlider } from "@/components/ProgressSlider";
+import {
+  ProgressSlider,
+  type ResolveCheckpointOutcome,
+  type ResolveCheckpointPayload,
+} from "@/components/ProgressSlider";
 import { ReactionCard } from "@/components/ReactionCard";
 import {
   ReactionComposer,
@@ -53,6 +61,7 @@ export function SplitSandbox() {
   const [error, setError] = useState<string | null>(null);
 
   const [isPostingMaya, setIsPostingMaya] = useState(false);
+  const [isSavingMayaSeal, setIsSavingMayaSeal] = useState(false);
   const [mayaPostError, setMayaPostError] = useState<string | null>(null);
   const [isUpdatingLeo, setIsUpdatingLeo] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
@@ -172,6 +181,53 @@ export function SplitSandbox() {
     };
   }, [fetchBothFeeds, onWakingUp]);
 
+  const applyLeoUnlockState = (
+    updatedFeed: ClubFeedResponse,
+    unlockedIds: string[],
+    prefixNote?: string
+  ) => {
+    setLeoFeed(updatedFeed);
+    setMayaFeed((prev) =>
+      prev
+        ? {
+            ...prev,
+            members: updatedFeed.members,
+            checkpointPasses: updatedFeed.checkpointPasses,
+          }
+        : prev
+    );
+
+    if (unlockedIds.length > 0) {
+      setNewlyUnlockedIds(unlockedIds);
+      const unlockedChapters = Array.from(
+        new Set(
+          updatedFeed.unlockedReactions
+            .filter((r) => unlockedIds.includes(r.id))
+            .map((r) => r.progressUnit)
+        )
+      ).sort((a, b) => a - b);
+
+      const chapterLabel =
+        unlockedChapters.length === 1
+          ? `Chapter ${unlockedChapters[0]}`
+          : `Chapters ${unlockedChapters[0]}–${unlockedChapters[unlockedChapters.length - 1]}`;
+
+      setUnlockBanner(
+        `${prefixNote ? `${prefixNote} ` : "Time-capsule unlocked! "}PostgreSQL released ${
+          unlockedIds.length
+        } ${
+          unlockedIds.length === 1 ? "note" : "notes"
+        } from ${chapterLabel}.`
+      );
+    } else if (prefixNote) {
+      setNewlyUnlockedIds([]);
+      setUnlockBanner(prefixNote);
+    } else {
+      setNewlyUnlockedIds([]);
+      setUnlockBanner(null);
+    }
+  };
+
   const handleResetSandbox = async () => {
     if (isResetting) return;
     setIsResetting(true);
@@ -249,6 +305,79 @@ export function SplitSandbox() {
     }
   };
 
+  const handleMayaSaveCheckpoint = async (payload: {
+    progressUnit: number;
+    question: string;
+    answers: string[];
+    hint: string | null;
+  }): Promise<boolean> => {
+    if (!inviteCode) return false;
+    setIsSavingMayaSeal(true);
+    setMayaPostError(null);
+    try {
+      const res = await fetchWithWakeup(
+        `/api/clubs/${inviteCode}/checkpoints?sandboxActor=maya`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          onWakingUp,
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setWakingMessage(null);
+        setMayaPostError(data.error || "Could not save Proof-of-Read seal.");
+        return false;
+      }
+      await fetchBothFeeds(inviteCode);
+      return true;
+    } catch (err) {
+      setWakingMessage(null);
+      setMayaPostError(
+        err instanceof Error ? err.message : "Network error saving seal."
+      );
+      return false;
+    } finally {
+      setIsSavingMayaSeal(false);
+    }
+  };
+
+  const handleMayaDeleteCheckpoint = async (
+    progressUnit: number
+  ): Promise<boolean> => {
+    if (!inviteCode) return false;
+    setIsSavingMayaSeal(true);
+    setMayaPostError(null);
+    try {
+      const res = await fetchWithWakeup(
+        `/api/clubs/${inviteCode}/checkpoints?sandboxActor=maya`,
+        {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ progressUnit }),
+          onWakingUp,
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setWakingMessage(null);
+        setMayaPostError(data.error || "Could not remove Proof-of-Read seal.");
+        return false;
+      }
+      await fetchBothFeeds(inviteCode);
+      return true;
+    } catch (err) {
+      setWakingMessage(null);
+      setMayaPostError(
+        err instanceof Error ? err.message : "Network error removing seal."
+      );
+      return false;
+    } finally {
+      setIsSavingMayaSeal(false);
+    }
+  };
+
   const handleLeoProgressCommit = async (nextProgress: number) => {
     if (!inviteCode) return;
     setIsUpdatingLeo(true);
@@ -268,50 +397,64 @@ export function SplitSandbox() {
       }
 
       setWakingMessage(null);
-      const updatedFeed = data.feed as ClubFeedResponse;
-      const unlockedIds = (data.newlyUnlockedIds ?? []) as string[];
-      setLeoFeed(updatedFeed);
-
-      // Keep Maya's member roster progress badge in sync as well
-      setMayaFeed((prev) =>
-        prev
-          ? {
-              ...prev,
-              members: updatedFeed.members,
-            }
-          : prev
+      applyLeoUnlockState(
+        data.feed as ClubFeedResponse,
+        (data.newlyUnlockedIds ?? []) as string[]
       );
-
-      if (unlockedIds.length > 0) {
-        setNewlyUnlockedIds(unlockedIds);
-        const unlockedChapters = Array.from(
-          new Set(
-            updatedFeed.unlockedReactions
-              .filter((r) => unlockedIds.includes(r.id))
-              .map((r) => r.progressUnit)
-          )
-        ).sort((a, b) => a - b);
-
-        const chapterLabel =
-          unlockedChapters.length === 1
-            ? `Chapter ${unlockedChapters[0]}`
-            : `Chapters ${unlockedChapters[0]}–${unlockedChapters[unlockedChapters.length - 1]}`;
-
-        setUnlockBanner(
-          `Time-capsule unlocked! PostgreSQL released ${unlockedIds.length} ${
-            unlockedIds.length === 1 ? "note" : "notes"
-          } from ${chapterLabel}.`
-        );
-      } else {
-        setNewlyUnlockedIds([]);
-        setUnlockBanner(null);
-      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to update progress."
       );
     } finally {
       setIsUpdatingLeo(false);
+    }
+  };
+
+  const handleLeoResolveCheckpoint = async (
+    payload: ResolveCheckpointPayload
+  ): Promise<ResolveCheckpointOutcome> => {
+    if (!inviteCode) return { passed: false, reason: "NO_SESSION" };
+    setError(null);
+    try {
+      const res = await fetchWithWakeup(
+        `/api/clubs/${inviteCode}/checkpoints?sandboxActor=leo`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          onWakingUp,
+        }
+      );
+      setWakingMessage(null);
+      const data = (await res.json().catch(() => ({}))) as {
+        passed?: boolean;
+        reason?: string;
+        passMode?: CheckpointPassMode;
+        feed?: ClubFeedResponse;
+        newlyUnlockedIds?: string[];
+        error?: string;
+      };
+
+      if (!res.ok) {
+        setError(data.error || "Could not verify Leo's checkpoint.");
+        return { passed: false, reason: "ERROR" };
+      }
+
+      if (!data.passed || !data.feed) {
+        return { passed: false, reason: data.reason ?? "WRONG_ANSWER" };
+      }
+
+      const prefix =
+        data.passMode === "BROKEN_SEAL"
+          ? `Leo broke the Ch. ${payload.checkpointUnit} seal (marked on Maya's roster!).`
+          : `Proof-of-Read verified for Ch. ${payload.checkpointUnit}!`;
+      applyLeoUnlockState(data.feed, data.newlyUnlockedIds ?? [], prefix);
+      return { passed: true };
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Network error while verifying."
+      );
+      return { passed: false, reason: "NETWORK_ERROR" };
     }
   };
 
@@ -369,6 +512,23 @@ export function SplitSandbox() {
     });
   }, [leoFeed]);
 
+  const leoSealStatus = useMemo(() => {
+    const leoUserId = leoFeed?.membership.userId;
+    if (!leoUserId) return null;
+    const passes = (leoFeed?.checkpointPasses ?? []).filter(
+      (p) => p.userId === leoUserId
+    );
+    const broken = passes.find((p) => p.passMode === "BROKEN_SEAL");
+    if (broken) {
+      return { mode: "BROKEN_SEAL" as const, unit: broken.progressUnit };
+    }
+    const verified = passes.find((p) => p.passMode === "VERIFIED");
+    if (verified) {
+      return { mode: "VERIFIED" as const, unit: verified.progressUnit };
+    }
+    return null;
+  }, [leoFeed]);
+
   const newlyUnlockedSet = useMemo(
     () => new Set(newlyUnlockedIds),
     [newlyUnlockedIds]
@@ -379,7 +539,7 @@ export function SplitSandbox() {
   return (
     <div className="flex flex-1 flex-col pb-20">
       {/* Tight Above-the-Fold Editorial Hero */}
-      <section className="border-b border-[#E7E0D6] bg-[#FFFDF9]/70">
+      <section className="border-b border-[#E7E0D6] bg-[#FFFDF9]/80">
         <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-3xl space-y-1.5">
@@ -390,7 +550,7 @@ export function SplitSandbox() {
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#57534E]">
                   <ShieldCheck className="h-3.5 w-3.5 text-[#059669]" />
-                  Enforced by AWS Amplify Gen 3 PostgreSQL 17 RLS
+                  PostgreSQL 17 RLS + Proof-of-Read Seals
                 </span>
               </div>
               <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
@@ -401,9 +561,14 @@ export function SplitSandbox() {
                 Post a Chapter 14 spoiler as{" "}
                 <strong className="font-semibold text-[#1C1917]">Maya</strong>{" "}
                 on the left, then drag{" "}
-                <strong className="font-semibold text-[#1C1917]">Leo&apos;s</strong>{" "}
-                slider on the right from Chapter 6 → 14 to watch PostgreSQL
-                physically unlock the vault.
+                <strong className="font-semibold text-[#1C1917]">
+                  Leo&apos;s
+                </strong>{" "}
+                slider on the right from Chapter 6 → 14 to test PostgreSQL&apos;s{" "}
+                <strong className="font-semibold text-[#9A3412]">
+                  Proof-of-Read Wax Seal
+                </strong>
+                .
               </p>
             </div>
 
@@ -445,7 +610,7 @@ export function SplitSandbox() {
       {/* Main Sandbox Container */}
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6">
         {/* Book Context Strip */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FFFDF9] px-4 py-2.5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FFFDF9] px-4 py-2.5 shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FEF3C7] text-[#92400E]">
               <BookMarked className="h-4 w-4" />
@@ -460,20 +625,44 @@ export function SplitSandbox() {
                 </span>
               </div>
               <p className="font-mono text-[11px] text-[#57534E]">
-                20-Chapter Mystery · Your Private Sandbox{" "}
+                20-Chapter Mystery · Isolated Sandbox{" "}
                 {inviteCode ? `(${inviteCode})` : ""}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 font-mono text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 font-semibold text-[#92400E]">
               <span className="h-2 w-2 rounded-full bg-[#D97706]" />
               Maya: Ch. {mayaFeed?.membership.currentProgress ?? 14}
+              {(mayaFeed?.checkpoints.length ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-[#FFEDD5] px-1.5 text-[10px] text-[#9A3412]">
+                  <KeyRound className="h-2.5 w-2.5" />
+                  Sealed Ch. {mayaFeed?.checkpoints[0]?.progressUnit ?? 14}
+                </span>
+              )}
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DBEAFE] px-2.5 py-0.5 font-semibold text-[#1D4ED8]">
               <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
               Leo: Ch. {leoFeed?.membership.currentProgress ?? 6}
+              {leoSealStatus?.mode === "BROKEN_SEAL" && (
+                <span
+                  data-testid="sandbox-leo-broke-seal-badge"
+                  className="inline-flex items-center gap-0.5 rounded-full bg-[#FFEDD5] px-1.5 text-[10px] text-[#9A3412]"
+                >
+                  <Eye className="h-2.5 w-2.5" />
+                  Broke Seal (Ch. {leoSealStatus.unit})
+                </span>
+              )}
+              {leoSealStatus?.mode === "VERIFIED" && (
+                <span
+                  data-testid="sandbox-leo-verified-badge"
+                  className="inline-flex items-center gap-0.5 rounded-full bg-[#D1FAE5] px-1.5 text-[10px] text-[#065F46]"
+                >
+                  <CheckCircle2 className="h-2.5 w-2.5 text-[#059669]" />
+                  Verified Ch. {leoSealStatus.unit}
+                </span>
+              )}
             </span>
           </div>
         </div>
@@ -562,13 +751,13 @@ export function SplitSandbox() {
               }`}
             >
               {/* Maya Pane Header */}
-              <div className="flex items-center justify-between gap-2 border-b border-[#E7E0D6] bg-[#FAF7F2]/80 px-4 py-3 rounded-t-2xl">
+              <div className="flex items-center justify-between gap-2 rounded-t-2xl border-b border-[#E7E0D6] bg-[#FAF7F2]/80 px-4 py-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#D97706] font-mono text-xs font-bold text-white">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#D97706] font-mono text-xs font-bold text-white shadow-2xs">
                     ML
                   </span>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-bold text-[#1C1917]">
                         Maya Lin
                       </h3>
@@ -578,9 +767,8 @@ export function SplitSandbox() {
                       </span>
                     </div>
                     <p className="text-[11px] text-[#57534E]">
-                      Can read &amp; post up to Ch.{" "}
-                      {mayaFeed?.membership.currentProgress ?? 14} · Toggle
-                      theory verdicts
+                      Can post spoilers, seal chapters &amp; mark theory
+                      verdicts
                     </p>
                   </div>
                 </div>
@@ -590,15 +778,20 @@ export function SplitSandbox() {
               </div>
 
               <div className="flex flex-1 flex-col gap-3.5 p-4">
-                {/* Maya Composer with 1-click spoiler chips */}
+                {/* Maya Composer with 1-click spoiler chips + Proof-of-Read Seal drawer */}
                 <ReactionComposer
                   unitLabel={mayaFeed?.club.unitLabel ?? "Chapter"}
                   currentProgress={mayaFeed?.membership.currentProgress ?? 14}
                   actorName="Maya"
+                  actingUserId={mayaFeed?.membership.userId}
+                  checkpoints={mayaFeed?.checkpoints ?? []}
                   presetChips={MAYA_PRESET_CHIPS}
                   isSubmitting={isPostingMaya}
+                  isSavingCheckpoint={isSavingMayaSeal}
                   error={mayaPostError}
                   onSubmit={handleMayaPost}
+                  onSaveCheckpoint={handleMayaSaveCheckpoint}
+                  onDeleteCheckpoint={handleMayaDeleteCheckpoint}
                 />
 
                 {mayaToast && (
@@ -636,13 +829,13 @@ export function SplitSandbox() {
               }`}
             >
               {/* Leo Pane Header */}
-              <div className="flex items-center justify-between gap-2 border-b border-[#E7E0D6] bg-[#FAF7F2]/80 px-4 py-3 rounded-t-2xl">
+              <div className="flex items-center justify-between gap-2 rounded-t-2xl border-b border-[#E7E0D6] bg-[#FAF7F2]/80 px-4 py-3">
                 <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2563EB] font-mono text-xs font-bold text-white">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2563EB] font-mono text-xs font-bold text-white shadow-2xs">
                     LV
                   </span>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <h3 className="text-sm font-bold text-[#1C1917]">
                         Leo Vance
                       </h3>
@@ -651,6 +844,18 @@ export function SplitSandbox() {
                         {leoFeed?.membership.currentProgress ?? 6}/
                         {leoFeed?.club.totalUnits ?? 20}
                       </span>
+                      {leoSealStatus?.mode === "BROKEN_SEAL" && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#FFEDD5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#9A3412]">
+                          <Eye className="h-2.5 w-2.5" />
+                          Broke Seal
+                        </span>
+                      )}
+                      {leoSealStatus?.mode === "VERIFIED" && (
+                        <span className="inline-flex items-center gap-0.5 rounded-full bg-[#D1FAE5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#065F46]">
+                          <CheckCircle2 className="h-2.5 w-2.5 text-[#059669]" />
+                          Verified Ch. {leoSealStatus.unit}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] text-[#57534E]">
                       PostgreSQL withholds all notes above Ch.{" "}
@@ -664,16 +869,21 @@ export function SplitSandbox() {
               </div>
 
               <div className="flex flex-1 flex-col gap-3.5 p-4">
-                {/* Tactile Progress Slider + Amber Locked Vault Pills */}
+                {/* Tactile Progress Slider + Bookmark Rail + Ch. 14 Proof-of-Read Gate */}
                 <ProgressSlider
                   currentProgress={leoFeed?.membership.currentProgress ?? 6}
                   totalUnits={leoFeed?.club.totalUnits ?? 20}
                   unitLabel={leoFeed?.club.unitLabel ?? "Chapter"}
                   lockedVaults={leoFeed?.lockedVaults ?? []}
+                  checkpoints={leoFeed?.checkpoints ?? []}
+                  checkpointPasses={leoFeed?.checkpointPasses ?? []}
+                  members={leoFeed?.members ?? []}
+                  actingUserId={leoFeed?.membership.userId}
                   accentColor="#2563EB"
                   isUpdating={isUpdatingLeo}
                   readerName="Leo"
                   onCommitProgress={(next) => void handleLeoProgressCommit(next)}
+                  onResolveCheckpoint={handleLeoResolveCheckpoint}
                 />
 
                 {/* Time-Capsule Unlock Reveal Banner */}
@@ -696,9 +906,10 @@ export function SplitSandbox() {
                         {leoWithheldCount} future{" "}
                         {leoWithheldCount === 1 ? "note is" : "notes are"}
                       </strong>{" "}
-                      sealed inside PostgreSQL 17. Not a single character of
-                      future text is sent to Leo&apos;s browser—drag the slider
-                      or click an amber vault pill above to unlock.
+                      sealed inside PostgreSQL 17. Ch. 9 &amp; 12 slide open
+                      freely, while{" "}
+                      <strong className="text-[#9A3412]">Ch. 14</strong> is
+                      guarded by Maya&apos;s Proof-of-Read wax seal!
                     </p>
                   </div>
                 )}
