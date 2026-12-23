@@ -3,16 +3,19 @@
 :root {
   --paper: #faf7f2;
   --ivory: #fffdf9;
-  --rule: #e7e0d6;
+  --subtle: #f4efe6;
+  --rule: #e8e1d7;
+  --rule-strong: #d6ccc0;
   --ink: #1c1917;
   --muted: #57534e;
-  --vault-amber: #d97706;
+  --faint: #8a8178;
+  --vault-amber: #c2670a;
   --vault-amber-soft: #fef3c7;
   --vault-amber-dark: #92400e;
-  --wax-crimson: #9a3412;
-  --wax-crimson-soft: #ffedd5;
+  --wax-crimson: #991b1b;
+  --wax-crimson-soft: #fff7ed;
   --unlocked-emerald: #059669;
-  --unlocked-emerald-soft: #d1fae5;
+  --unlocked-emerald-soft: #ecfdf5;
   --verdict-nailed: #15803d;
   --verdict-aged: #b91c1c;
 }
@@ -20,9 +23,12 @@
 @theme inline {
   --color-paper: var(--paper);
   --color-ivory: var(--ivory);
+  --color-subtle: var(--subtle);
   --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
+  --color-faint: var(--faint);
   --color-vault-amber: var(--vault-amber);
   --color-vault-amber-soft: var(--vault-amber-soft);
   --color-vault-amber-dark: var(--vault-amber-dark);
@@ -32,7 +38,7 @@
   --color-verdict-aged: var(--verdict-aged);
 
   --font-serif: var(--font-newsreader), Georgia, "Times New Roman", serif;
-  --font-sans: var(--font-plus-jakarta-sans), -apple-system, BlinkMacSystemFont,
+  --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont,
     "Segoe UI", sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo,
     monospace;
@@ -40,54 +46,67 @@
 
 body {
   background-color: var(--paper);
-  background-image: radial-gradient(
-    rgba(214, 204, 192, 0.28) 0.75px,
-    transparent 0.75px
-  );
-  background-size: 24px 24px;
   color: var(--ink);
   font-feature-settings: "kern" 1, "liga" 1;
 }
 
-/* Tactile Time-Capsule Unlock Animation */
+/* Direction A Editorial Typesetting Utilities */
+.editorial-dropcap::first-letter {
+  float: left;
+  font-family: var(--font-serif);
+  font-size: 3.15rem;
+  font-weight: 500;
+  line-height: 0.82;
+  padding-right: 0.55rem;
+  padding-top: 0.22rem;
+  color: #1a1917;
+}
+
+.editorial-highlight {
+  background: linear-gradient(
+    180deg,
+    rgba(254, 243, 199, 0.2) 0%,
+    rgba(253, 230, 138, 0.58) 18%,
+    rgba(253, 230, 138, 0.58) 88%,
+    rgba(254, 243, 199, 0.2) 100%
+  );
+  border-radius: 2px;
+  padding: 0 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.wax-certificate-frame {
+  border: 1px solid rgba(153, 27, 27, 0.28);
+  background-color: #fffdf9;
+  box-shadow:
+    inset 0 0 0 4px #faf7f2,
+    inset 0 0 0 5px rgba(153, 27, 27, 0.14);
+}
+
+/* Tactile Time-Capsule Unlock Animation (one-shot, editorial ease-out) */
 @keyframes capsuleUnlock {
   0% {
     opacity: 0;
-    transform: translateY(10px) scale(0.985);
-    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.45);
+    transform: translateY(6px);
     background-color: #fef3c7;
-    border-color: #d97706;
   }
   45% {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    box-shadow: 0 0 0 6px rgba(217, 119, 6, 0.16);
+    transform: translateY(0);
     background-color: #fffbeb;
-    border-color: #d97706;
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    box-shadow: 0 1px 2px 0 rgba(28, 25, 23, 0.05);
-    background-color: #fffdf9;
-    border-color: #e7e0d6;
-  }
-}
-
-@keyframes vaultPulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.35);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgba(217, 119, 6, 0);
+    transform: translateY(0);
+    background-color: transparent;
   }
 }
 
 @keyframes bannerReveal {
   0% {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(-4px);
   }
   100% {
     opacity: 1;
@@ -115,31 +134,26 @@ body {
 }
 
 .animate-capsule-unlock {
-  animation: capsuleUnlock 1.4s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.animate-vault-pulse {
-  animation: vaultPulse 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation: capsuleUnlock 1.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-banner-reveal {
-  animation: bannerReveal 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: bannerReveal 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-wax-shake {
-  animation: waxShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: waxShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-capsule-unlock,
-  .animate-vault-pulse,
   .animate-banner-reveal,
   .animate-wax-shake {
     animation: none !important;
   }
 }
 
-/* Custom Editorial Range Slider */
+/* Custom Editorial Range Slider (custom cobalt bookmark flag rendered in ProgressSlider) */
 input[type="range"].samepage-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -152,44 +166,45 @@ input[type="range"].samepage-slider:focus {
 }
 
 input[type="range"].samepage-slider::-webkit-slider-runnable-track {
-  height: 8px;
+  height: 4px;
   border-radius: 9999px;
 }
 
 input[type="range"].samepage-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 22px;
-  height: 22px;
-  margin-top: -7px;
-  border-radius: 9999px;
-  background: #fffdf9;
-  border: 2.5px solid #1c1917;
-  box-shadow: 0 2px 6px rgba(28, 25, 23, 0.22);
-  transition: transform 0.14s ease, border-color 0.14s ease;
-}
-
-input[type="range"].samepage-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
-  border-color: #d97706;
+  width: 24px;
+  height: 28px;
+  margin-top: -12px;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 input[type="range"].samepage-slider::-moz-range-track {
-  height: 8px;
+  height: 4px;
   border-radius: 9999px;
 }
 
 input[type="range"].samepage-slider::-moz-range-thumb {
-  width: 22px;
-  height: 22px;
-  border-radius: 9999px;
-  background: #fffdf9;
-  border: 2.5px solid #1c1917;
-  box-shadow: 0 2px 6px rgba(28, 25, 23, 0.22);
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  width: 24px;
+  height: 28px;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
-input[type="range"].samepage-slider::-moz-range-thumb:hover {
-  transform: scale(1.1);
-  border-color: #d97706;
+@media (pointer: coarse) {
+  input[type="range"].samepage-slider::-webkit-slider-thumb {
+    width: 34px;
+    height: 36px;
+    margin-top: -16px;
+  }
+
+  input[type="range"].samepage-slider::-moz-range-thumb {
+    width: 34px;
+    height: 36px;
+  }
 }

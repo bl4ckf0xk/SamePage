@@ -43,7 +43,7 @@ export async function POST(
       );
     }
 
-    const { progressUnit, kind, body: noteBody } = parsed.data;
+    const { progressUnit, kind, body: noteBody, highlightQuote } = parsed.data;
     const { client, club, membership } = resolved;
 
     if (progressUnit > club.total_units) {
@@ -57,19 +57,42 @@ export async function POST(
 
     // Attempt insert directly under PostgreSQL 17 RLS (`spoiler_shield_insert`).
     // If progressUnit > current_progress, PostgreSQL blocks the write with 409 WRITE_CONFLICT.
-    const { data, error, status } = await client
+    const insertPayload: Record<string, unknown> = {
+      club_id: club.id,
+      author_name: membership.display_name,
+      progress_unit: progressUnit,
+      kind,
+      body: noteBody,
+    };
+    if (highlightQuote) {
+      insertPayload.highlight_quote = highlightQuote;
+    }
+
+    let { data, error, status } = await client
       .from("reactions")
-      .insert({
-        club_id: club.id,
-        author_name: membership.display_name,
-        progress_unit: progressUnit,
-        kind,
-        body: noteBody,
-      })
+      .insert(insertPayload)
       .select(
         "id, club_id, author_id, author_name, progress_unit, kind, body, verdict, resolved_at_unit, created_at"
       )
       .single();
+
+    // Tolerate unmigrated highlight_quote column gracefully
+    if (
+      error &&
+      highlightQuote &&
+      (error.code === "42703" ||
+        error.code === "PGRST204" ||
+        String(error.message ?? "").includes("highlight_quote"))
+    ) {
+      delete insertPayload.highlight_quote;
+      ({ data, error, status } = await client
+        .from("reactions")
+        .insert(insertPayload)
+        .select(
+          "id, club_id, author_id, author_name, progress_unit, kind, body, verdict, resolved_at_unit, created_at"
+        )
+        .single());
+    }
 
     if (error || !data) {
       const errCode = error?.code ?? "";

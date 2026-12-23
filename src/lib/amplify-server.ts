@@ -8,6 +8,7 @@ import {
 import {
   createServerAdmin,
   createServerAuth,
+  getSessionCookie,
 } from "@aws-amplifygen3/auth-js/server";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 
@@ -84,9 +85,56 @@ export function getAmplifyBackendConfig(): {
  *
  * Returns `null` when the request has no valid signed-in session.
  */
+// `getSession()` mints a JWT through a network call (`GET /auth/token`) on EVERY request.
+// Cache the minted session per session-cookie value until shortly before the JWT expires,
+// removing one serial round trip from every API call. The cache key is the secret session
+// cookie itself, so it can never be hit by another user; signing out rotates the cookie.
+const SESSION_CACHE_MAX_TTL_MS = 2 * 60 * 1000;
+const SESSION_CACHE_SAFETY_MS = 30 * 1000;
+const SESSION_CACHE_MAX_ENTRIES = 500;
+const sessionCache = new Map<
+  string,
+  { session: Session; user: User; expiresAt: number }
+>();
+
+function jwtExpiryMs(token: string): number {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")
+    ) as { exp?: number };
+    return typeof payload.exp === "number" ? payload.exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function getAuthenticatedUserClient(): Promise<AuthenticatedUserContext | null> {
   const { backendUrl, publishableKey } = getAmplifyBackendConfig();
   const cookieStore = await cookies();
+
+  let cacheKey: string | null = null;
+  try {
+    cacheKey = getSessionCookie(cookieStore, {
+      baseUrl: `${backendUrl}/auth`,
+    });
+  } catch {
+    cacheKey = null;
+  }
+
+  if (cacheKey) {
+    const hit = sessionCache.get(cacheKey);
+    if (hit && hit.expiresAt > Date.now()) {
+      const cachedToken = hit.session.access_token;
+      return {
+        user: hit.user,
+        session: hit.session,
+        client: createClient(backendUrl, publishableKey, {
+          webTokenProvider: () => cachedToken,
+        }),
+      };
+    }
+    sessionCache.delete(cacheKey);
+  }
 
   const serverAuth = createServerAuth({
     baseUrl: `${backendUrl}/auth`,
@@ -100,6 +148,26 @@ export async function getAuthenticatedUserClient(): Promise<AuthenticatedUserCon
   }
 
   const accessToken = data.session.access_token;
+
+  if (cacheKey) {
+    const expMs = jwtExpiryMs(accessToken);
+    const ttlEnd = Math.min(
+      expMs - SESSION_CACHE_SAFETY_MS,
+      Date.now() + SESSION_CACHE_MAX_TTL_MS
+    );
+    if (expMs > 0 && ttlEnd > Date.now()) {
+      if (sessionCache.size >= SESSION_CACHE_MAX_ENTRIES) {
+        const oldest = sessionCache.keys().next().value;
+        if (oldest !== undefined) sessionCache.delete(oldest);
+      }
+      sessionCache.set(cacheKey, {
+        session: data.session,
+        user: data.session.user,
+        expiresAt: ttlEnd,
+      });
+    }
+  }
+
   const client = createClient(backendUrl, publishableKey, {
     webTokenProvider: () => accessToken,
   });

@@ -3,14 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  ArrowRight,
-  BookOpen,
-  LogIn,
-  LogOut,
-  ShieldCheck,
-  Users,
-} from "lucide-react";
+import { ArrowRight, BookOpen, LogIn, LogOut, Users } from "lucide-react";
 import { getAmplifyBrowserClient } from "@/lib/amplify-browser";
 
 interface NavUser {
@@ -84,43 +77,43 @@ export function Navbar() {
       : "Reader";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#E7E0D6] bg-[#FAF7F2]/92 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <Link
-            href="/"
-            className="group flex shrink-0 items-center gap-2 text-[#1C1917] transition-opacity hover:opacity-90"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1C1917] text-[#FAF7F2] shadow-xs transition-colors group-hover:bg-[#D97706]">
-              <BookOpen className="h-4 w-4" strokeWidth={2.2} />
+    <header className="sticky top-0 z-40 border-b border-[#E8E1D7]/90 bg-[#FAF7F2]/92 backdrop-blur-md">
+      <div className="mx-auto flex h-[56px] max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
+        <Link
+          href="/"
+          className="group flex shrink-0 items-center gap-3 text-[#1A1917] transition-opacity hover:opacity-90"
+        >
+          <div className="flex items-center gap-2">
+            <span className="font-serif text-[22px] font-medium tracking-[0.06em] uppercase">
+              SAMEPAGE
             </span>
-            <span className="font-serif text-lg font-semibold tracking-tight sm:text-xl">
-              SamePage
-            </span>
-          </Link>
-          <span className="hidden items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-[#FFFDF9] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#57534E] lg:inline-flex">
-            <ShieldCheck className="h-3 w-3 text-[#059669]" />
-            PostgreSQL 17 RLS
+            <BookOpen
+              className="h-4 w-4 text-[#57534E] transition-colors group-hover:text-[#D97706]"
+              strokeWidth={1.7}
+            />
+          </div>
+          <span className="hidden border-l border-[#D6CCC0] pl-3 font-mono text-[10px] uppercase tracking-[0.12em] text-[#8A8178] lg:inline">
+            SPOILER-FREE BOOK CLUB PLATFORM
           </span>
-        </div>
+        </Link>
 
-        <nav className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <nav className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <Link
             href="/"
-            className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:px-3 sm:text-sm ${
+            className={`inline-flex min-h-[36px] items-center rounded-full px-3 text-[12.5px] font-medium transition-colors ${
               isHome
-                ? "bg-[#E7E0D6]/70 text-[#1C1917]"
-                : "text-[#57534E] hover:bg-[#E7E0D6]/40 hover:text-[#1C1917]"
+                ? "border border-[#E8E1D7] bg-[#FFFDF9] font-semibold text-[#1A1917]"
+                : "text-[#57534E] hover:bg-[#F4EFE6]/70 hover:text-[#1A1917]"
             }`}
           >
-            Sandbox
+            Reading Room
           </Link>
           <Link
             href="/clubs"
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors sm:gap-1.5 sm:px-3 sm:text-sm ${
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors ${
               isClubs
-                ? "bg-[#E7E0D6]/70 text-[#1C1917]"
-                : "text-[#57534E] hover:bg-[#E7E0D6]/40 hover:text-[#1C1917]"
+                ? "border border-[#E8E1D7] bg-[#FFFDF9] font-semibold text-[#1A1917]"
+                : "text-[#57534E] hover:bg-[#F4EFE6]/70 hover:text-[#1A1917]"
             }`}
           >
             <Users className="h-3.5 w-3.5" />
@@ -128,10 +121,10 @@ export function Navbar() {
           </Link>
 
           {user ? (
-            <div className="flex items-center gap-1.5">
+            <div className="ml-1 flex items-center gap-1.5">
               <span
                 title={user.email ?? displayLabel}
-                className="hidden max-w-[130px] truncate rounded-full border border-[#E7E0D6] bg-[#FFFDF9] px-2.5 py-1 text-xs font-semibold text-[#1C1917] sm:inline-block"
+                className="hidden max-w-[130px] truncate rounded-full border border-[#E8E1D7] bg-[#FFFDF9] px-2.5 py-1 text-xs font-medium text-[#1A1917] sm:inline-block"
               >
                 {displayLabel}
               </span>
@@ -140,7 +133,7 @@ export function Navbar() {
                 onClick={() => void handleSignOut()}
                 disabled={signingOut}
                 data-testid="nav-signout-btn"
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#E7E0D6] bg-[#FFFDF9] px-2.5 py-1.5 text-xs font-semibold text-[#57534E] transition-colors hover:border-[#B91C1C]/40 hover:text-[#B91C1C] disabled:opacity-50"
+                className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[#E8E1D7] bg-[#FFFDF9] px-3 text-xs font-medium text-[#57534E] transition-colors hover:border-[#991B1B]/40 hover:text-[#991B1B] disabled:opacity-50"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">
@@ -149,13 +142,13 @@ export function Navbar() {
               </button>
             </div>
           ) : (
-            <>
+            <div className="ml-0.5 flex items-center gap-1.5">
               <Link
                 href="/login"
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3 sm:text-sm ${
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors ${
                   isLogin
-                    ? "bg-[#E7E0D6]/70 text-[#1C1917]"
-                    : "border border-[#E7E0D6] bg-[#FFFDF9] text-[#1C1917] hover:border-[#D97706]"
+                    ? "border border-[#E8E1D7] bg-[#FFFDF9] font-semibold text-[#1A1917]"
+                    : "text-[#57534E] hover:bg-[#F4EFE6]/70 hover:text-[#1A1917]"
                 }`}
               >
                 <LogIn className="h-3.5 w-3.5" />
@@ -163,12 +156,12 @@ export function Navbar() {
               </Link>
               <Link
                 href="/clubs"
-                className="hidden items-center gap-1.5 rounded-lg bg-[#1C1917] px-3.5 py-1.5 text-sm font-medium text-[#FAF7F2] shadow-xs transition-colors hover:bg-[#D97706] md:inline-flex"
+                className="hidden min-h-[34px] items-center gap-1.5 rounded-full bg-[#1A1917] px-3.5 text-[12px] font-medium text-[#FAF7F2] transition-colors hover:bg-[#D97706] md:inline-flex"
               >
                 <span>Start a Club</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
-            </>
+            </div>
           )}
         </nav>
       </div>

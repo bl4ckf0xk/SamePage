@@ -57,26 +57,7 @@ export async function PATCH(
 
     const { client, user, club, membership } = resolved;
 
-    // Snapshot reaction IDs visible before updating progress (under RLS).
-    const beforeRes = await client
-      .from("reactions")
-      .select("id")
-      .eq("club_id", club.id);
-    if (beforeRes.error) {
-      const unavailable = isDatabaseUnavailableError(beforeRes.error);
-      return NextResponse.json(
-        {
-          error: unavailable
-            ? "Database is waking up from idle. Please retry in a few seconds."
-            : beforeRes.error.message || "Failed to snapshot feed.",
-          ...(unavailable ? { code: "DB_UNAVAILABLE" } : {}),
-        },
-        { status: unavailable ? 503 : 500 }
-      );
-    }
-    const previousIds = new Set(
-      ((beforeRes.data ?? []) as Array<{ id: string }>).map((r) => String(r.id))
-    );
+    const previousProgress = Number(membership.current_progress);
 
     const { data: updatedMember, error: updateError } = await client
       .from("memberships")
@@ -149,8 +130,15 @@ export async function PATCH(
       club,
       updatedMember as DbMemberRow
     );
+    // Notes by others that became visible are exactly those in (previous, new] progress.
+    // Derived locally instead of a separate "before" snapshot query (saves a round trip).
     const newlyUnlockedIds = feed.unlockedReactions
-      .filter((r) => !previousIds.has(r.id))
+      .filter(
+        (r) =>
+          r.authorId !== user.id &&
+          r.progressUnit > previousProgress &&
+          r.progressUnit <= currentProgress
+      )
       .map((r) => r.id);
 
     return NextResponse.json(

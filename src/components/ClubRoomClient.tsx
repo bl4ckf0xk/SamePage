@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -9,16 +9,20 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  CloudUpload,
   Copy,
   Eye,
+  FileText,
   Image as ImageIcon,
   KeyRound,
   Loader2,
   Lock,
   LogIn,
+  PenLine,
   RefreshCw,
-  ShieldCheck,
+  Sparkles,
   Unlock,
+  X,
 } from "lucide-react";
 import type {
   CheckpointPassMode,
@@ -27,22 +31,24 @@ import type {
   ReactionKind,
   TheoryVerdict,
 } from "@/lib/validation";
+import { EditorialManuscriptPane } from "@/components/EditorialManuscriptPane";
 import { FinaleCardModal } from "@/components/FinaleCardModal";
+import { MarginNoteCard } from "@/components/MarginNoteCard";
+import { MarginNoteComposer } from "@/components/MarginNoteComposer";
 import {
   ProgressSlider,
   type ResolveCheckpointOutcome,
   type ResolveCheckpointPayload,
 } from "@/components/ProgressSlider";
-import { ReactionCard } from "@/components/ReactionCard";
-import { ReactionComposer } from "@/components/ReactionComposer";
+import { ProofOfReadCard } from "@/components/ProofOfReadCard";
 import { RlsProofDrawer } from "@/components/RlsProofDrawer";
 import { fetchWithWakeup } from "@/lib/fetch-with-wakeup";
 
 const AVATAR_COLORS = [
-  "#2563EB",
+  "#1D4ED8",
   "#D97706",
   "#059669",
-  "#B91C1C",
+  "#991B1B",
   "#7C3AED",
   "#0F766E",
 ] as const;
@@ -60,11 +66,22 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   >("ok");
   const [error, setError] = useState<string | null>(null);
 
-  // Join prompt state (when signed in, but not yet a member)
+  // Join prompt state
   const [joinName, setJoinName] = useState("");
-  const [joinColor, setJoinColor] = useState<string>("#2563EB");
+  const [joinColor, setJoinColor] = useState<string>("#1D4ED8");
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+
+  // Reading desk state
+  const [viewingUnit, setViewingUnit] = useState<number | null>(null);
+  const [showAllNotes, setShowAllNotes] = useState(false);
+  const [selectedHighlight, setSelectedHighlight] = useState<string | null>(
+    null
+  );
+  const [externalJump, setExternalJump] = useState<{
+    unit: number;
+    seq: number;
+  } | null>(null);
 
   // Room interaction state
   const [isUpdatingProgress, setIsUpdatingProgress] = useState(false);
@@ -78,6 +95,25 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   const [unlockBanner, setUnlockBanner] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [showFinaleModal, setShowFinaleModal] = useState(false);
+
+  // Book upload & inline chapter excerpt state
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [isUploadingBook, setIsUploadingBook] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [editingPassage, setEditingPassage] = useState(false);
+  const [passageTitle, setPassageTitle] = useState("");
+  const [passageBody, setPassageBody] = useState("");
+
+  // Chapter prose is fetched lazily (the feed only carries chapter metadata)
+  const [proseCache, setProseCache] = useState<Record<number, string>>({});
+  const proseInflightRef = useRef<Set<number>>(new Set());
+
+  const triggerJump = (unit: number) => {
+    setExternalJump((prev) => ({ unit, seq: (prev?.seq ?? 0) + 1 }));
+  };
 
   const fetchFeedData = useCallback(
     async (onWakingUp?: (attempt: number, max: number) => void) => {
@@ -150,6 +186,13 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
       setStatus(result.status);
       setFeed(result.feed);
       setError(result.error);
+      if (result.feed) {
+        setViewingUnit((prev) =>
+          prev === null
+            ? Math.max(1, result.feed!.membership.currentProgress)
+            : Math.min(prev, Math.max(1, result.feed!.membership.currentProgress))
+        );
+      }
     } catch (err) {
       setStatus("error");
       setError(
@@ -159,6 +202,47 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
       setLoading(false);
     }
   }, [fetchFeedData]);
+
+  // Silent refresh: updates the feed in place with NO full-page skeleton flash.
+  const refreshFeedSilently = useCallback(async () => {
+    try {
+      const result = await fetchFeedData();
+      if (result.status === "ok" && result.feed) {
+        setFeed(result.feed);
+      }
+    } catch {
+      // keep the current feed on transient errors
+    }
+  }, [fetchFeedData]);
+
+  // Lazy-load prose for the chapter being read, and prefetch the next one
+  useEffect(() => {
+    if (!feed || viewingUnit === null) return;
+    for (const u of [viewingUnit, viewingUnit + 1]) {
+      const row = (feed.chapters ?? []).find((c) => c.progressUnit === u);
+      if (!row || u > feed.membership.currentProgress) continue;
+      if (proseCache[u] !== undefined || proseInflightRef.current.has(u)) {
+        continue;
+      }
+      proseInflightRef.current.add(u);
+      fetchWithWakeup(`/api/clubs/${encodeURIComponent(code)}/chapters/${u}`, {
+        cache: "no-store",
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((d: { chapter?: { proseBody?: string } } | null) => {
+          if (d?.chapter) {
+            setProseCache((prev) => ({
+              ...prev,
+              [u]: d.chapter?.proseBody ?? "",
+            }));
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          proseInflightRef.current.delete(u);
+        });
+    }
+  }, [feed, viewingUnit, proseCache, code]);
 
   useEffect(() => {
     let active = true;
@@ -171,6 +255,9 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
         setStatus(result.status);
         setFeed(result.feed);
         setError(result.error);
+        if (result.feed) {
+          setViewingUnit(Math.max(1, result.feed.membership.currentProgress));
+        }
       })
       .catch((err) => {
         if (!active) return;
@@ -193,6 +280,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     prefixNote?: string
   ) => {
     setFeed(nextFeed);
+    setViewingUnit(Math.max(1, nextFeed.membership.currentProgress));
     if (unlocked.length > 0) {
       setNewlyUnlockedIds(unlocked);
       const unitLabel = nextFeed.club.unitLabel;
@@ -227,7 +315,6 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     e.preventDefault();
     if (joining) return;
     setJoinError(null);
-
     const trimmedName = joinName.trim();
     if (!trimmedName) {
       setJoinError("Please enter your display name to join.");
@@ -246,7 +333,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
         }),
         onWakingUp: (attempt, max) =>
           setWakingMessage(
-            `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+            `Waking up your reading room… retrying (${attempt}/${max})`
           ),
       });
       setWakingMessage(null);
@@ -282,8 +369,23 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   };
 
   const handleCommitProgress = async (nextProgress: number) => {
+    const snapshot = feed;
+    const snapshotViewing = viewingUnit;
     setIsUpdatingProgress(true);
     setError(null);
+    // Optimistic update: the page turns instantly; PostgreSQL confirms in the background.
+    if (snapshot) {
+      setFeed({
+        ...snapshot,
+        membership: { ...snapshot.membership, currentProgress: nextProgress },
+        members: snapshot.members.map((m) =>
+          m.userId === snapshot.membership.userId
+            ? { ...m, currentProgress: nextProgress }
+            : m
+        ),
+      });
+      setViewingUnit(Math.max(1, nextProgress));
+    }
     try {
       const res = await fetchWithWakeup(
         `/api/clubs/${encodeURIComponent(code)}/progress`,
@@ -293,7 +395,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
           body: JSON.stringify({ currentProgress: nextProgress }),
           onWakingUp: (attempt, max) =>
             setWakingMessage(
-              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+              `Waking up your reading room… retrying (${attempt}/${max})`
             ),
         }
       );
@@ -309,6 +411,11 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
 
       applyFeedUnlockTransition(data.feed, data.newlyUnlockedIds ?? []);
     } catch (err) {
+      // Roll back the optimistic move
+      if (snapshot) {
+        setFeed(snapshot);
+        setViewingUnit(snapshotViewing);
+      }
       setError(
         err instanceof Error ? err.message : "Failed to update progress."
       );
@@ -330,7 +437,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
           body: JSON.stringify(payload),
           onWakingUp: (attempt, max) =>
             setWakingMessage(
-              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
+              `Waking up your reading room… retrying (${attempt}/${max})`
             ),
         }
       );
@@ -356,7 +463,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
       const unitLabel = data.feed.club.unitLabel;
       const prefix =
         data.passMode === "BROKEN_SEAL"
-          ? `Seal broken on ${unitLabel} ${payload.checkpointUnit} (marked on roster).`
+          ? `Seal broken on ${unitLabel} ${payload.checkpointUnit} (logged on roster).`
           : `Proof-of-Read verified for ${unitLabel} ${payload.checkpointUnit}!`;
       applyFeedUnlockTransition(
         data.feed,
@@ -387,13 +494,8 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
-          onWakingUp: (attempt, max) =>
-            setWakingMessage(
-              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
-            ),
         }
       );
-      setWakingMessage(null);
       const data = (await res.json().catch(() => ({}))) as {
         feed?: ClubFeedResponse;
         error?: string;
@@ -426,13 +528,8 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ progressUnit }),
-          onWakingUp: (attempt, max) =>
-            setWakingMessage(
-              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
-            ),
         }
       );
-      setWakingMessage(null);
       const data = (await res.json().catch(() => ({}))) as {
         feed?: ClubFeedResponse;
         error?: string;
@@ -457,6 +554,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     progressUnit: number;
     kind: ReactionKind;
     body: string;
+    highlightQuote?: string | null;
   }): Promise<boolean> => {
     setIsPosting(true);
     setPostError(null);
@@ -467,19 +565,30 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
-          onWakingUp: (attempt, max) =>
-            setWakingMessage(
-              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
-            ),
         }
       );
-      setWakingMessage(null);
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setPostError(data.error || "Could not post note.");
         return false;
       }
-      await loadFeed();
+      const created = (data as { reaction?: ReactionItem }).reaction;
+      if (created) {
+        // Append locally: no refetch and no skeleton flash
+        setFeed((prev) =>
+          prev
+            ? {
+                ...prev,
+                unlockedReactions: [
+                  ...prev.unlockedReactions,
+                  { ...created, highlightQuote: payload.highlightQuote ?? null },
+                ],
+              }
+            : prev
+        );
+      } else {
+        await refreshFeedSilently();
+      }
       return true;
     } catch (err) {
       setPostError(
@@ -503,38 +612,166 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ reactionId, verdict: nextVerdict }),
-          onWakingUp: (attempt, max) =>
-            setWakingMessage(
-              `Waking up the Free Tier PostgreSQL 17 database from idle… retrying (${attempt}/${max})`
-            ),
         }
       );
-      setWakingMessage(null);
       if (res.ok) {
-        await loadFeed();
+        const d = (await res.json().catch(() => ({}))) as {
+          reaction?: ReactionItem;
+        };
+        const updated = d.reaction;
+        if (updated) {
+          setFeed((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  unlockedReactions: prev.unlockedReactions.map((r) =>
+                    r.id === reactionId
+                      ? {
+                          ...r,
+                          verdict: updated.verdict,
+                          resolvedAtUnit: updated.resolvedAtUnit,
+                        }
+                      : r
+                  ),
+                }
+              : prev
+          );
+        } else {
+          await refreshFeedSilently();
+        }
       }
     } finally {
       setUpdatingVerdictId(null);
     }
   };
 
-  const memberColorMap = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const m of feed?.members ?? []) {
-      map.set(m.userId, m.avatarColor);
+  const handleBookFileUpload = async (file: File) => {
+    if (isUploadingBook) return;
+    setIsUploadingBook(true);
+    setUploadError(null);
+    setUploadSuccess(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetchWithWakeup(
+        `/api/clubs/${encodeURIComponent(code)}/book`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        uploadedChapters?: number;
+        storedInS3?: boolean;
+        feed?: ClubFeedResponse;
+        error?: string;
+      };
+      if (!res.ok || !data.feed) {
+        setUploadError(data.error || "Failed to upload book.");
+        return;
+      }
+      setFeed(data.feed);
+      setProseCache({});
+      setUploadSuccess(
+        `Parsed ${data.uploadedChapters} chapters into PostgreSQL 17${
+          data.storedInS3 ? " & archived original file in Amazon S3" : ""
+        }.`
+      );
+      setTimeout(() => {
+        setShowUploadModal(false);
+        setUploadSuccess(null);
+      }, 1500);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : "Network error uploading book."
+      );
+    } finally {
+      setIsUploadingBook(false);
     }
-    return map;
-  }, [feed]);
+  };
 
-  const checkpointByUnit = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const cp of feed?.checkpoints ?? []) {
-      map.set(cp.progressUnit, cp.createdByName);
+  const handleLoadSampleBook = async () => {
+    if (isUploadingBook) return;
+    setIsUploadingBook(true);
+    setUploadError(null);
+    setUploadSuccess(null);
+    try {
+      const res = await fetchWithWakeup(
+        `/api/clubs/${encodeURIComponent(code)}/book`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "load_sample" }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        uploadedChapters?: number;
+        feed?: ClubFeedResponse;
+        error?: string;
+      };
+      if (!res.ok || !data.feed) {
+        setUploadError(data.error || "Failed to load sample book.");
+        return;
+      }
+      setFeed(data.feed);
+      setProseCache({});
+      setShowUploadModal(false);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : "Network error loading sample."
+      );
+    } finally {
+      setIsUploadingBook(false);
     }
-    return map;
-  }, [feed]);
+  };
 
-  // Summarize each member's broken seals vs verified passes for the Reader Roster
+  const handleSaveInlinePassage = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!feed || isUploadingBook) return;
+    const activeUnit = viewingUnit ?? Math.max(1, feed.membership.currentProgress);
+    setIsUploadingBook(true);
+    setUploadError(null);
+    try {
+      const res = await fetchWithWakeup(
+        `/api/clubs/${encodeURIComponent(code)}/book`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "save_chapter",
+            progressUnit: activeUnit,
+            chapterTitle: passageTitle.trim() || `${feed.club.unitLabel} ${activeUnit}`,
+            proseBody: passageBody.trim(),
+          }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        feed?: ClubFeedResponse;
+        error?: string;
+      };
+      if (!res.ok || !data.feed) {
+        setUploadError(data.error || "Could not save chapter passage.");
+        return;
+      }
+      setFeed(data.feed);
+      setProseCache({});
+      setEditingPassage(false);
+      setPassageTitle("");
+      setPassageBody("");
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : "Network error saving passage."
+      );
+    } finally {
+      setIsUploadingBook(false);
+    }
+  };
+
+  const newlyUnlockedSet = useMemo(
+    () => new Set(newlyUnlockedIds),
+    [newlyUnlockedIds]
+  );
+
   const memberSealBadges = useMemo(() => {
     const brokenMap = new Map<string, number[]>();
     const verifiedMap = new Map<string, number[]>();
@@ -552,42 +789,16 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     return { brokenMap, verifiedMap };
   }, [feed]);
 
-  const newlyUnlockedSet = useMemo(
-    () => new Set(newlyUnlockedIds),
-    [newlyUnlockedIds]
-  );
-
-  // Group unlocked reactions by progressUnit, descending
-  const groupedReactions = useMemo(() => {
-    if (!feed) return [];
-    const groups = new Map<number, ReactionItem[]>();
-    for (const item of feed.unlockedReactions) {
-      const list = groups.get(item.progressUnit) ?? [];
-      list.push(item);
-      groups.set(item.progressUnit, list);
-    }
-    return Array.from(groups.entries())
-      .sort((a, b) => b[0] - a[0])
-      .map(([unit, items]) => ({
-        unit,
-        items: [...items].sort((a, b) =>
-          b.createdAt.localeCompare(a.createdAt)
-        ),
-      }));
-  }, [feed]);
-
   if (loading) {
     return (
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
+      <main className="mx-auto w-full max-w-[1160px] flex-1 px-4 py-8 sm:px-6">
         {wakingMessage && (
           <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-[#D97706]/35 bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
             <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-[#D97706]" />
             <span>{wakingMessage}</span>
           </div>
         )}
-        <div className="mb-4 h-28 animate-pulse rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9]" />
-        <div className="mb-4 h-32 animate-pulse rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9]" />
-        <div className="h-44 animate-pulse rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9]" />
+        <div className="h-[520px] animate-pulse rounded-[14px] border border-[#E8E1D7] bg-[#FFFDF9]" />
       </main>
     );
   }
@@ -595,31 +806,31 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   if (status === "unauthenticated") {
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-12 sm:px-6">
-        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9] p-6 text-center shadow-xs sm:p-8">
+        <div className="rounded-[14px] border border-[#E8E1D7] bg-[#FFFDF9] p-6 text-center shadow-xs sm:p-8">
           <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#92400E]">
             <KeyRound className="h-6 w-6" />
           </span>
-          <h1 className="font-serif text-2xl font-semibold text-[#1C1917]">
+          <h1 className="font-serif text-2xl font-semibold text-[#1A1917]">
             Sign in to open club{" "}
             <span className="font-mono text-[#D97706]">{code}</span>
           </h1>
           <p className="mt-2 text-sm text-[#57534E]">
-            You&apos;ve been invited to a private spoiler-free club on SamePage.
-            Sign in or create a free account to join and protect your progress.
+            You&apos;ve been invited to a private spoiler-free reading room on
+            SamePage. Sign in to join and protect your progress.
           </p>
           <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row">
             <Link
               href={`/login?next=${encodeURIComponent(`/club/${code}`)}`}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1C1917] px-5 py-2.5 text-sm font-semibold text-[#FAF7F2] transition-colors hover:bg-[#D97706]"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1A1917] px-5 py-2.5 text-sm font-medium text-[#FAF7F2] transition-colors hover:bg-[#D97706]"
             >
               <LogIn className="h-4 w-4" />
               <span>Sign In / Join</span>
             </Link>
             <Link
               href="/"
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF7F2] px-5 py-2.5 text-sm font-semibold text-[#1C1917] hover:border-[#D97706]"
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-[#E8E1D7] bg-[#FAF7F2] px-5 py-2.5 text-sm font-medium text-[#1A1917] hover:border-[#D97706]"
             >
-              <span>Try Sandbox</span>
+              <span>Try Reading Room</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -631,18 +842,18 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   if (status === "not_member") {
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-12 sm:px-6">
-        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9] p-6 shadow-xs sm:p-8">
+        <div className="rounded-[14px] border border-[#E8E1D7] bg-[#FFFDF9] p-6 shadow-xs sm:p-8">
           <div className="text-center">
             <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#92400E]">
               <BookOpen className="h-6 w-6" />
             </span>
-            <h1 className="font-serif text-2xl font-semibold text-[#1C1917]">
+            <h1 className="font-serif text-2xl font-semibold text-[#1A1917]">
               You&apos;ve been invited to join{" "}
               <span className="font-mono text-[#D97706]">{code}</span>
             </h1>
             <p className="mt-1.5 text-sm text-[#57534E]">
-              Enter your display name to join at Chapter/Episode 1. PostgreSQL
-              will lock every future note until you catch up.
+              Enter your display name to join at Chapter 1. PostgreSQL 17 RLS
+              will shield every future note until you catch up.
             </p>
           </div>
 
@@ -653,7 +864,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
             <div>
               <label
                 htmlFor="invite-display-name"
-                className="mb-1.5 block text-xs font-semibold text-[#1C1917]"
+                className="mb-1.5 block text-xs font-semibold text-[#1A1917]"
               >
                 Your Display Name
               </label>
@@ -665,12 +876,12 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
                 value={joinName}
                 onChange={(e) => setJoinName(e.target.value)}
                 placeholder="e.g. Jordan"
-                className="w-full rounded-xl border border-[#E7E0D6] bg-[#FAF7F2]/60 px-3.5 py-2.5 text-sm text-[#1C1917] focus:border-[#D97706] focus:bg-[#FFFDF9] focus:outline-none"
+                className="w-full rounded-xl border border-[#E8E1D7] bg-[#FAF7F2]/60 px-3.5 py-2.5 text-sm text-[#1A1917] focus:border-[#D97706] focus:bg-[#FFFDF9] focus:outline-none"
               />
             </div>
 
             <div>
-              <span className="mb-1.5 block text-xs font-semibold text-[#1C1917]">
+              <span className="mb-1.5 block text-xs font-semibold text-[#1A1917]">
                 Avatar Color
               </span>
               <div className="flex flex-wrap gap-2">
@@ -681,7 +892,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
                     onClick={() => setJoinColor(hex)}
                     className={`h-8 w-8 cursor-pointer rounded-full border-2 transition-transform hover:scale-105 ${
                       joinColor === hex
-                        ? "border-[#1C1917] ring-2 ring-[#FEF3C7]"
+                        ? "border-[#1A1917] ring-2 ring-[#FEF3C7]"
                         : "border-transparent"
                     }`}
                     style={{ backgroundColor: hex }}
@@ -700,7 +911,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
               type="submit"
               disabled={joining}
               data-testid="invite-join-btn"
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1C1917] px-4 py-2.5 text-sm font-semibold text-[#FAF7F2] transition-colors hover:bg-[#D97706] disabled:opacity-60"
+              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#1A1917] px-4 py-2.5 text-sm font-semibold text-[#FAF7F2] transition-colors hover:bg-[#D97706] disabled:opacity-60"
             >
               {joining ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -710,15 +921,6 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
               <span>{joining ? "Joining…" : "Join Club at Chapter 1"}</span>
             </button>
           </form>
-
-          <p className="mt-4 text-center text-xs text-[#57534E]">
-            <Link
-              href="/clubs"
-              className="font-semibold text-[#92400E] hover:underline"
-            >
-              ← Back to My Clubs
-            </Link>
-          </p>
         </div>
       </main>
     );
@@ -727,7 +929,7 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
   if (status === "error" || !feed) {
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-12 sm:px-6">
-        <div className="rounded-2xl border border-[#B91C1C]/30 bg-[#FEE2E2] p-6 text-center text-[#991B1B]">
+        <div className="rounded-[14px] border border-[#B91C1C]/30 bg-[#FEF2F2] p-6 text-center text-[#991B1B]">
           <AlertTriangle className="mx-auto mb-2 h-6 w-6" />
           <p className="text-sm font-medium">
             {error || "Unable to load club."}
@@ -760,299 +962,716 @@ export function ClubRoomClient({ code }: ClubRoomClientProps) {
     lockedVaults,
     checkpoints,
     checkpointPasses,
-    rlsProof,
   } = feed;
+  const chapters = feed.chapters ?? [];
+  const activeUnit = Math.max(
+    1,
+    Math.min(viewingUnit ?? membership.currentProgress, Math.max(1, membership.currentProgress))
+  );
   const shortUnit =
     club.unitLabel === "Chapter"
       ? "Ch."
       : club.unitLabel === "Episode"
         ? "Ep."
         : club.unitLabel;
-  const withheldCount = rlsProof.lockedRowsWithheldByPostgres;
+
+  const pct = Math.round((membership.currentProgress / club.totalUnits) * 100);
+  const activeChapterRow =
+    chapters.find((c) => c.progressUnit === activeUnit) ?? null;
+  const paragraphs = activeChapterRow
+    ? (proseCache[activeUnit] ?? activeChapterRow.proseBody ?? "")
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+    : [];
+  const isLoadingProse =
+    Boolean(activeChapterRow) &&
+    proseCache[activeUnit] === undefined &&
+    !activeChapterRow?.proseBody;
+
+  const leaderMember = members[0] ?? membership;
+  const isLeading = membership.currentProgress >= leaderMember.currentProgress;
+  const behindReaders = members.filter(
+    (m) => m.userId !== membership.userId && m.currentProgress < activeUnit
+  );
+
+  const myBroken = memberSealBadges.brokenMap.get(membership.userId) ?? [];
+  const myVerified = memberSealBadges.verifiedMap.get(membership.userId) ?? [];
+  const mySealStatus: "broken" | "verified" | "sealed" =
+    myBroken.length > 0 ? "broken" : "verified";
+
+  let maxPassedUnit = 0;
+  for (const p of checkpointPasses) {
+    if (p.userId === membership.userId && p.progressUnit > maxPassedUnit) {
+      maxPassedUnit = p.progressUnit;
+    }
+  }
+  const nextSealedAhead =
+    checkpoints
+      .filter(
+        (cp) =>
+          cp.progressUnit > membership.currentProgress &&
+          cp.createdBy !== membership.userId &&
+          cp.progressUnit > maxPassedUnit
+      )
+      .sort((a, b) => a.progressUnit - b.progressUnit)[0]?.progressUnit ?? null;
+
+  const withheldCount = feed.rlsProof.lockedRowsWithheldByPostgres;
+  const nextLockedUnit =
+    lockedVaults.length > 0
+      ? lockedVaults[0].progressUnit
+      : nextSealedAhead;
+
+  const sortedReactions = [...feed.unlockedReactions].sort((a, b) => {
+    if (b.progressUnit !== a.progressUnit) {
+      return b.progressUnit - a.progressUnit;
+    }
+    return b.createdAt.localeCompare(a.createdAt);
+  });
+
+  const visibleMarginNotes = showAllNotes
+    ? sortedReactions
+    : sortedReactions.filter((r) => r.progressUnit === activeUnit);
+
+  const chapterQuotesForFolio = sortedReactions.filter(
+    (r) => r.progressUnit === activeUnit && r.kind === "QUOTE"
+  );
+
+  const highlightsForPage = [
+    ...visibleMarginNotes
+      .map((r) => r.highlightQuote)
+      .filter((q): q is string => Boolean(q)),
+    ...(selectedHighlight ? [selectedHighlight] : []),
+  ];
+
+  const myInitials = membership.displayName
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="flex flex-1 flex-col pb-20">
-      <main className="mx-auto w-full max-w-4xl flex-1 space-y-5 px-4 py-5 sm:px-6 sm:py-6">
-        {/* Back link */}
-        <div>
-          <Link
-            href="/clubs"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#57534E] transition-colors hover:text-[#1C1917]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to My Clubs</span>
-          </Link>
-        </div>
-
-        {/* Club Header Card */}
-        <section className="overflow-hidden rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9] shadow-xs">
-          <div
-            className="h-2 w-full"
-            style={{ backgroundColor: club.coverAccent }}
-          />
-          <div className="p-4 sm:p-5">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0">
-                <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-[#E7E0D6] bg-[#FAF7F2] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-[#57534E]">
-                    {club.mediaType}
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#059669]">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    RLS Enforced
-                  </span>
-                  {checkpoints.length > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FFEDD5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#9A3412]">
-                      <KeyRound className="h-3 w-3" />
-                      {checkpoints.length}{" "}
-                      {checkpoints.length === 1
-                        ? "Proof Seal"
-                        : "Proof Seals"}
-                    </span>
-                  )}
-                </div>
-                <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] sm:text-3xl">
-                  {club.title}
-                </h1>
-                <p className="mt-0.5 text-sm text-[#57534E]">
-                  {club.authorOrCreator ? `by ${club.authorOrCreator} · ` : ""}
-                  {club.totalUnits} {club.unitLabel}s · Invite Code:{" "}
-                  <strong className="font-mono text-[#1C1917]">
-                    {club.inviteCode}
-                  </strong>
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyInviteLink()}
-                  data-testid="copy-invite-link-btn"
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E7E0D6] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#1C1917] transition-colors hover:border-[#D97706] hover:bg-[#FEF3C7]/60"
-                >
-                  {copiedInvite ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-[#059669]" />
-                      <span>Copied Link!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Copy Invite Link</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowFinaleModal(true)}
-                  data-testid="club-finale-modal-btn"
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#D97706]/40 bg-[#FEF3C7] px-3 py-2 text-xs font-semibold text-[#92400E] transition-colors hover:border-[#D97706] hover:bg-[#FDE68A]"
-                >
-                  <ImageIcon className="h-3.5 w-3.5" />
-                  <span>Finale Recap Card</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Member Progress & Accountability Roster Strip */}
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#E7E0D6]/80 pt-3.5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
-                Readers ({members.length}):
-              </span>
-              {members.map((m) => {
-                const initials = m.displayName
-                  .split(" ")
-                  .map((p) => p[0])
-                  .join("")
-                  .slice(0, 2)
-                  .toUpperCase();
-                const isMe = m.id === membership.id;
-                const brokenUnits =
-                  memberSealBadges.brokenMap.get(m.userId) ?? [];
-                const verifiedUnits =
-                  memberSealBadges.verifiedMap.get(m.userId) ?? [];
-                const latestBroken =
-                  brokenUnits.length > 0
-                    ? brokenUnits[brokenUnits.length - 1]
-                    : null;
-                const latestVerified =
-                  verifiedUnits.length > 0
-                    ? verifiedUnits[verifiedUnits.length - 1]
-                    : null;
-
-                return (
-                  <span
-                    key={m.id}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${
-                      isMe
-                        ? "border-[#1C1917]/30 bg-[#FAF7F2] font-semibold text-[#1C1917]"
-                        : "border-[#E7E0D6] bg-[#FFFDF9] text-[#57534E]"
-                    }`}
-                  >
-                    <span
-                      className="flex h-5 w-5 items-center justify-center rounded-full font-mono text-[9px] font-bold text-white"
-                      style={{ backgroundColor: m.avatarColor }}
-                    >
-                      {initials}
-                    </span>
-                    <span>{m.displayName}</span>
-                    <span className="font-mono text-[11px] text-[#92400E]">
-                      {shortUnit} {m.currentProgress}
-                    </span>
-                    {latestBroken !== null ? (
-                      <span
-                        title={`${m.displayName} broke the Proof-of-Read seal on ${club.unitLabel} ${brokenUnits.join(", ")}`}
-                        data-testid={`roster-broke-seal-${m.userId}`}
-                        className="inline-flex items-center gap-0.5 rounded-full bg-[#FFEDD5] px-1.5 py-0.2 font-mono text-[10px] font-semibold text-[#9A3412]"
-                      >
-                        <Eye className="h-2.5 w-2.5" />
-                        Broke Seal ({shortUnit} {latestBroken})
-                      </span>
-                    ) : latestVerified !== null ? (
-                      <span
-                        title={`${m.displayName} verified Proof-of-Read up to ${club.unitLabel} ${latestVerified}`}
-                        data-testid={`roster-verified-seal-${m.userId}`}
-                        className="inline-flex items-center gap-0.5 rounded-full bg-[#D1FAE5] px-1.5 py-0.2 font-mono text-[10px] font-semibold text-[#065F46]"
-                      >
-                        <CheckCircle2 className="h-2.5 w-2.5 text-[#059669]" />
-                        Verified
-                      </span>
-                    ) : null}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
+      <main className="mx-auto w-full max-w-[1160px] flex-1 px-4 pt-4 sm:px-6 sm:pt-5">
         {error && (
-          <div className="flex items-center gap-2 rounded-xl border border-[#B91C1C]/30 bg-[#FEE2E2] px-4 py-2.5 text-xs font-medium text-[#991B1B]">
+          <div className="mb-3 flex items-center gap-2 rounded-[10px] border border-[#B91C1C]/30 bg-[#FEF2F2] px-3.5 py-2 text-xs font-medium text-[#991B1B]">
             <AlertTriangle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
-        {/* Personal Progress Slider + Bookmark Rail + Wax-Seal Gate */}
-        <ProgressSlider
-          currentProgress={membership.currentProgress}
-          totalUnits={club.totalUnits}
-          unitLabel={club.unitLabel}
-          lockedVaults={lockedVaults}
-          checkpoints={checkpoints}
-          checkpointPasses={checkpointPasses}
-          members={members}
-          actingUserId={membership.userId}
-          accentColor={club.coverAccent}
-          isUpdating={isUpdatingProgress}
-          onCommitProgress={(next) => void handleCommitProgress(next)}
-          onResolveCheckpoint={handleResolveCheckpoint}
-        />
-
-        {/* Unlock Banner */}
-        {unlockBanner && (
-          <div
-            data-testid="club-unlock-banner"
-            className="animate-banner-reveal flex items-center gap-2 rounded-xl border border-[#D97706]/40 bg-[#FEF3C7] px-3.5 py-2.5 text-xs font-semibold text-[#92400E]"
-          >
-            <Unlock className="h-4 w-4 shrink-0 text-[#D97706]" />
-            <span>{unlockBanner}</span>
-          </div>
-        )}
-
-        {/* Withheld Horizon Notice */}
-        {withheldCount > 0 && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-dashed border-[#D97706]/50 bg-[#FEF3C7]/45 px-3.5 py-2.5 text-xs text-[#92400E]">
-            <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D97706]" />
-            <p className="leading-relaxed">
-              <strong>
-                {withheldCount} future{" "}
-                {withheldCount === 1 ? "note is" : "notes are"}
-              </strong>{" "}
-              physically locked inside PostgreSQL 17. Advance your slider or
-              answer a wax-sealed checkpoint above to unlock them.
-            </p>
-          </div>
-        )}
-
-        {/* Reaction Composer + Proof-of-Read Seal Drawer */}
-        <ReactionComposer
-          unitLabel={club.unitLabel}
-          currentProgress={membership.currentProgress}
-          actorName={membership.displayName}
-          actingUserId={membership.userId}
-          checkpoints={checkpoints}
-          isSubmitting={isPosting}
-          isSavingCheckpoint={isSavingCheckpoint}
-          error={postError}
-          onSubmit={handlePostReaction}
-          onSaveCheckpoint={handleSaveCheckpoint}
-          onDeleteCheckpoint={handleDeleteCheckpoint}
-        />
-
-        {/* Chapter-Grouped Unlocked Stream */}
-        <section className="space-y-5">
-          {groupedReactions.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[#D6CCC0] bg-[#FFFDF9]/80 px-6 py-10 text-center">
-              <p className="font-serif text-lg text-[#1C1917]">
-                No notes unlocked at or before {club.unitLabel}{" "}
-                {membership.currentProgress} yet.
-              </p>
-              <p className="mt-1 text-xs text-[#57534E]">
-                Post your first reaction, theory, or quote above—or slide
-                forward to unlock friends&apos; sealed vaults.
-              </p>
+        {/* DIRECTION A: SINGLE-READER EDITORIAL READING ROOM SHEET */}
+        <div className="overflow-hidden rounded-[14px] border border-[#E8E1D7] bg-[#FFFDF9] shadow-[0_14px_40px_-20px_rgba(28,25,23,0.14)]">
+          {/* Masthead Band 1 */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#E8E1D7] px-4 py-2.5 sm:px-6">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Link
+                href="/clubs"
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#8A8178] transition-colors hover:text-[#1A1917]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Clubs</span>
+              </Link>
+              <span className="text-[#E8E1D7]">|</span>
+              <span className="inline-flex items-center gap-1.5 font-serif text-[15px] font-medium text-[#1A1917]">
+                <BookOpen className="h-4 w-4 text-[#57534E]" strokeWidth={1.7} />
+                {club.title}
+              </span>
+              {club.authorOrCreator && (
+                <span className="hidden text-xs text-[#8A8178] sm:inline">
+                  · {club.authorOrCreator}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleCopyInviteLink()}
+                data-testid="copy-invite-link-btn"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#E8E1D7] bg-[#FAF7F2] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#57534E] transition-colors hover:border-[#D97706]/50 hover:text-[#1A1917]"
+              >
+                {copiedInvite ? (
+                  <>
+                    <Check className="h-3 w-3 text-[#059669]" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    <span>{club.inviteCode}</span>
+                  </>
+                )}
+              </button>
             </div>
-          ) : (
-            groupedReactions.map((group) => {
-              const sealedBy = checkpointByUnit.get(group.unit);
-              return (
-                <div key={group.unit} className="space-y-2.5">
-                  <div className="flex items-center gap-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-serif text-lg font-semibold text-[#1C1917]">
-                        {club.unitLabel} {group.unit}
-                      </h2>
-                      {sealedBy && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#9A3412]/30 bg-[#FFEDD5]/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#9A3412]">
-                          <KeyRound className="h-2.5 w-2.5" />
-                          Sealed by {sealedBy}
-                        </span>
-                      )}
-                    </div>
-                    <div className="h-px flex-1 bg-[#E7E0D6]" />
-                    <span className="font-mono text-[11px] text-[#57534E]">
-                      {group.items.length}{" "}
-                      {group.items.length === 1 ? "note" : "notes"}
-                    </span>
-                  </div>
 
-                  <div className="space-y-2.5">
-                    {group.items.map((reaction, idx) => (
-                      <ReactionCard
-                        key={reaction.id}
-                        reaction={reaction}
-                        unitLabel={club.unitLabel}
-                        isNewlyUnlocked={newlyUnlockedSet.has(reaction.id)}
-                        revealIndex={idx}
-                        canToggleVerdict={reaction.kind === "THEORY"}
-                        isUpdatingVerdict={updatingVerdictId === reaction.id}
-                        authorColor={
-                          memberColorMap.get(reaction.authorId) ??
-                          club.coverAccent
-                        }
-                        onToggleVerdict={handleToggleVerdict}
+            <div className="hidden items-center gap-2 font-mono text-[10px] font-medium tracking-[0.06em] text-[#1A1917] lg:flex">
+              <span className="h-2 w-2 rounded-full bg-[#059669]" />
+              <span>READING ROOM // SYNCHRONIZED MEMBER VIEW</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setUploadError(null);
+                  setShowUploadModal(true);
+                }}
+                data-testid="open-upload-book-btn"
+                className="inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-md border border-[#E8E1D7] bg-[#FAF7F2] px-2.5 text-[11px] font-medium text-[#1A1917] transition-colors hover:border-[#D97706]/60 hover:bg-[#FEF3C7]/40"
+              >
+                <CloudUpload className="h-3.5 w-3.5 text-[#D97706]" />
+                <span>
+                  {chapters.length > 0 ? "Book File" : "Upload Book"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowFinaleModal(true)}
+                data-testid="club-finale-modal-btn"
+                className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-md border border-[#E8E1D7] bg-[#FAF7F2] px-2.5 text-[11px] font-medium text-[#57534E] transition-colors hover:border-[#D6CCC0] hover:text-[#1A1917]"
+              >
+                <ImageIcon className="h-3.5 w-3.5 text-[#D97706]" />
+                <span className="hidden sm:inline">Finale Card</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Masthead Band 2: Running Header & Fellow Readers Progress Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E1D7] bg-[#FAF7F2]/55 px-4 py-2 sm:px-6">
+            <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#8A8178]">
+              <span>
+                {membership.displayName} · {club.unitLabel} {activeUnit}
+              </span>
+              {club.bookFilename && (
+                <>
+                  <span className="text-[#D6CCC0]">·</span>
+                  <span className="normal-case tracking-normal text-[#57534E]">
+                    {club.bookFilename}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {members.map((m) => {
+                const isMe = m.userId === membership.userId;
+                const broken = memberSealBadges.brokenMap.get(m.userId) ?? [];
+                const verified =
+                  memberSealBadges.verifiedMap.get(m.userId) ?? [];
+                return (
+                  <span
+                    key={m.id}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] ${
+                      isMe
+                        ? "border-[#1D4ED8]/30 bg-[#EFF6FF] font-medium text-[#1D4ED8]"
+                        : "border-[#E8E1D7] bg-[#FFFDF9] text-[#57534E]"
+                    }`}
+                  >
+                    <span>{m.displayName.split(" ")[0]}</span>
+                    <span className="font-mono text-[10px]">
+                      {shortUnit} {m.currentProgress}
+                    </span>
+                    {broken.length > 0 && (
+                      <Eye
+                        data-testid={`roster-broke-seal-${m.userId}`}
+                        className="h-2.5 w-2.5 text-[#991B1B]"
                       />
+                    )}
+                    {broken.length === 0 && verified.length > 0 && (
+                      <CheckCircle2
+                        data-testid={`roster-verified-seal-${m.userId}`}
+                        className="h-2.5 w-2.5 text-[#059669]"
+                      />
+                    )}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Single-Reader Identity Band */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E1D7] px-6 py-3.5">
+            <div className="flex items-center gap-3">
+              <span
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/10 font-serif text-[13px] font-semibold text-white"
+                style={{ backgroundColor: membership.avatarColor }}
+              >
+                {myInitials}
+              </span>
+              <div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-[#1A1917]">
+                  <span>{membership.displayName}</span>
+                  <span className="font-normal text-[#8A8178]">·</span>
+                  <span>
+                    {shortUnit} {membership.currentProgress} of{" "}
+                    {club.totalUnits}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#8A8178]">
+                  {activeChapterRow?.pageLabel
+                    ? `${activeChapterRow.pageLabel} · `
+                    : ""}
+                  {pct}% Completed · Spoiler Shield STRICT [ON]
+                </p>
+              </div>
+            </div>
+
+            <span className="rounded-full border border-[#E8E1D7] bg-[#FAF7F2] px-3 py-1 text-[11px] font-medium text-[#57534E]">
+              {isLeading ? "Current Progress · Leading Read" : "Paced Reading"}
+            </span>
+          </div>
+
+          {/* Full-Width Cobalt Bookmark Scrubber Rail */}
+          <ProgressSlider
+            variant="flat"
+            hideVaults={true}
+            externalJump={externalJump}
+            currentProgress={membership.currentProgress}
+            totalUnits={club.totalUnits}
+            unitLabel={club.unitLabel}
+            lockedVaults={lockedVaults}
+            checkpoints={checkpoints}
+            checkpointPasses={checkpointPasses}
+            members={members}
+            actingUserId={membership.userId}
+            accentColor="#1D4ED8"
+            isUpdating={isUpdatingProgress}
+            readerName={membership.displayName.split(" ")[0]}
+            onCommitProgress={(next) => void handleCommitProgress(next)}
+            onResolveCheckpoint={handleResolveCheckpoint}
+          />
+
+          {/* SINGLE-PERSON EDITORIAL MANUSCRIPT + MARGINALIA SPLIT */}
+          <EditorialManuscriptPane
+            unitLabel={club.unitLabel}
+            chapterNumber={activeUnit}
+            totalUnits={club.totalUnits}
+            chapterTitle={
+              activeChapterRow?.chapterTitle ||
+              `${club.title} — ${club.unitLabel} ${activeUnit}`
+            }
+            pageLabel={activeChapterRow?.pageLabel}
+            paragraphs={paragraphs}
+            highlights={highlightsForPage}
+            canGoPrev={activeUnit > 1}
+            canGoNext={activeUnit < club.totalUnits}
+            nextIsLocked={activeUnit >= membership.currentProgress}
+            nextIsSealed={nextSealedAhead === activeUnit + 1}
+            enableKeyboardNav={true}
+            chapterList={Array.from(
+              { length: club.totalUnits },
+              (_, idx) => {
+                const u = idx + 1;
+                const chRow = chapters.find((c) => c.progressUnit === u);
+                const isSealed =
+                  u > membership.currentProgress &&
+                  checkpoints.some(
+                    (cp) =>
+                      cp.progressUnit === u &&
+                      cp.createdBy !== membership.userId &&
+                      cp.progressUnit > maxPassedUnit
+                  );
+                return {
+                  unit: u,
+                  title: chRow?.chapterTitle || `${club.unitLabel} ${u}`,
+                  isLocked: u > membership.currentProgress,
+                  isSealed,
+                };
+              }
+            )}
+            onSelectChapter={(u) => {
+              if (u <= membership.currentProgress) {
+                setViewingUnit(u);
+              } else {
+                triggerJump(u);
+              }
+            }}
+            onPrevChapter={() =>
+              setViewingUnit(Math.max(1, activeUnit - 1))
+            }
+            onNextChapter={() => {
+              if (activeUnit < membership.currentProgress) {
+                setViewingUnit(activeUnit + 1);
+              } else if (activeUnit < club.totalUnits) {
+                triggerJump(activeUnit + 1);
+              }
+            }}
+            onHighlightSelection={(snippet) => setSelectedHighlight(snippet)}
+            isLoadingProse={isLoadingProse}
+            inlineLockedVaultLabel={
+              !isLeading && leaderMember.currentProgress > membership.currentProgress
+                ? `Locked Vault · ${shortUnit} ${membership.currentProgress + 1}–${leaderMember.currentProgress} Spoiler Protected (${leaderMember.displayName.split(" ")[0]}'s Progress)`
+                : null
+            }
+            onInlineVaultClick={() => {
+              if (nextLockedUnit) triggerJump(nextLockedUnit);
+            }}
+            emptyFolioSlot={
+              <div className="space-y-5">
+                {/* Render any QUOTE notes for this chapter as literary pull-quotes */}
+                {chapterQuotesForFolio.length > 0 ? (
+                  <div className="space-y-4 font-serif text-[16px] leading-[1.72] text-[#1A1917]">
+                    {chapterQuotesForFolio.map((q, idx) => (
+                      <p
+                        key={q.id}
+                        className={idx === 0 ? "editorial-dropcap" : ""}
+                      >
+                        <mark className="editorial-highlight text-[#1A1917]">
+                          {q.body}
+                        </mark>
+                      </p>
                     ))}
                   </div>
+                ) : (
+                  <p className="editorial-dropcap font-serif text-[16px] leading-[1.72] text-[#57534E]">
+                    This reading desk is ready for {club.unitLabel}{" "}
+                    {activeUnit} of{" "}
+                    <span className="italic text-[#1A1917]">{club.title}</span>.
+                    Upload a DRM-free book file (`.epub`, `.txt`, or `.md`) to
+                    archive in Amazon S3 and typeset every chapter right here—or
+                    keep reading your physical copy in Companion Mode while
+                    highlighting favorite quotes in the margin.
+                  </p>
+                )}
+
+                {/* Inline Locked Vault Callout if teammates are ahead */}
+                {!isLeading &&
+                  leaderMember.currentProgress > membership.currentProgress && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (nextLockedUnit) triggerJump(nextLockedUnit);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#D97706]/30 bg-[#FEF3C7]/70 px-3.5 py-1.5 text-[11.5px] font-medium text-[#92400E] hover:border-[#D97706]"
+                      >
+                        <Lock className="h-3 w-3 text-[#D97706]" />
+                        <span>
+                          Locked Vault · {shortUnit}{" "}
+                          {membership.currentProgress + 1}–
+                          {leaderMember.currentProgress} Spoiler Protected (
+                          {leaderMember.displayName.split(" ")[0]}&apos;s
+                          Progress)
+                        </span>
+                      </button>
+                    </div>
+                  )}
+
+                {/* Quiet Editorial Action Strip (No heavy stacked cards) */}
+                {!editingPassage ? (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[#E8E1D7] pt-4">
+                    <button
+                      type="button"
+                      onClick={() => setShowUploadModal(true)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#1A1917] bg-[#1A1917] px-3.5 py-1.5 text-xs font-medium text-[#FAF7F2] transition-colors hover:border-[#D97706] hover:bg-[#D97706]"
+                    >
+                      <CloudUpload className="h-3.5 w-3.5" />
+                      <span>Upload Book (.epub / .txt)</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isUploadingBook}
+                      onClick={() => void handleLoadSampleBook()}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E8E1D7] bg-[#FAF7F2] px-3.5 py-1.5 text-xs font-medium text-[#57534E] transition-colors hover:border-[#D97706]/50 hover:text-[#1A1917] disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
+                      <span>Load Sample Mini-Book</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPassageTitle(`${club.unitLabel} ${activeUnit}`);
+                        setEditingPassage(true);
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E8E1D7] bg-[#FFFDF9] px-3.5 py-1.5 text-xs font-medium text-[#57534E] transition-colors hover:border-[#D6CCC0] hover:text-[#1A1917]"
+                    >
+                      <PenLine className="h-3.5 w-3.5" />
+                      <span>Paste {shortUnit} {activeUnit} Passage</span>
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={(e) => void handleSaveInlinePassage(e)}
+                    className="space-y-2.5 border-t border-[#E8E1D7] pt-4"
+                  >
+                    <input
+                      type="text"
+                      value={passageTitle}
+                      onChange={(e) => setPassageTitle(e.target.value)}
+                      placeholder={`${club.unitLabel} ${activeUnit} title…`}
+                      className="w-full rounded-lg border border-[#E8E1D7] bg-[#FAF7F2]/60 px-3 py-2 font-serif text-base text-[#1A1917] focus:border-[#D97706] focus:bg-[#FFFDF9] focus:outline-none"
+                    />
+                    <textarea
+                      rows={5}
+                      value={passageBody}
+                      onChange={(e) => setPassageBody(e.target.value)}
+                      placeholder="Paste a chapter excerpt, epigraph, or reading passage…"
+                      className="w-full rounded-lg border border-[#E8E1D7] bg-[#FAF7F2]/60 px-3 py-2 font-serif text-sm leading-relaxed text-[#1A1917] focus:border-[#D97706] focus:bg-[#FFFDF9] focus:outline-none"
+                    />
+                    {uploadError && (
+                      <p className="text-xs font-medium text-[#B91C1C]">
+                        {uploadError}
+                      </p>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        disabled={isUploadingBook}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#1A1917] px-4 py-1.5 text-xs font-medium text-[#FAF7F2] hover:bg-[#D97706] disabled:opacity-50"
+                      >
+                        {isUploadingBook && (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        )}
+                        <span>Save Passage</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingPassage(false)}
+                        className="cursor-pointer rounded-full px-3 py-1.5 text-xs text-[#8A8178] hover:text-[#1A1917]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            }
+            marginSlot={
+              <>
+                {/* Top Shielded Vault Pill + Chapter Marginalia */}
+                <div className="space-y-3">
+                  {withheldCount > 0 && (
+                    <button
+                      type="button"
+                      disabled={isUpdatingProgress}
+                      onClick={() => {
+                        if (nextLockedUnit) triggerJump(nextLockedUnit);
+                      }}
+                      data-testid={`locked-vault-${nextLockedUnit ?? membership.currentProgress + 1}`}
+                      className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#D97706]/30 bg-[#FEF3C7]/60 px-3 py-1.5 text-[11px] font-medium text-[#92400E] transition-colors hover:border-[#D97706] hover:bg-[#FEF3C7]"
+                    >
+                      <Lock className="h-3 w-3 shrink-0 text-[#D97706]" />
+                      <span>
+                        {withheldCount} Notes Shielded · Unlock at {shortUnit}{" "}
+                        {nextLockedUnit}
+                      </span>
+                    </button>
+                  )}
+
+                  {unlockBanner && (
+                    <div
+                      data-testid="club-unlock-banner"
+                      className="animate-banner-reveal flex items-center gap-1.5 rounded-lg border border-[#059669]/25 bg-[#ECFDF5] px-2.5 py-2 text-[11px] font-medium text-[#065F46]"
+                    >
+                      <Unlock className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                      <span>{unlockBanner}</span>
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-serif text-[14.5px] italic text-[#1A1917]">
+                      {showAllNotes
+                        ? `All Unlocked Notes (${sortedReactions.length})`
+                        : `${club.unitLabel} ${activeUnit} Notes`}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllNotes((prev) => !prev)}
+                      className="cursor-pointer font-mono text-[10px] text-[#8A8178] underline decoration-[#D6CCC0] underline-offset-2 hover:text-[#1A1917]"
+                    >
+                      {showAllNotes
+                        ? `${shortUnit} ${activeUnit} only`
+                        : `All (${sortedReactions.length})`}
+                    </button>
+                  </div>
+
+                  {visibleMarginNotes.length === 0 ? (
+                    <p className="rounded-[10px] border border-dashed border-[#D6CCC0] bg-[#FFFDF9]/60 px-3.5 py-4 text-center text-xs text-[#8A8178]">
+                      No notes on {club.unitLabel} {activeUnit} yet. Highlight a
+                      sentence on the page or draft a note below.
+                    </p>
+                  ) : (
+                    <div className="max-h-[280px] space-y-2.5 overflow-y-auto pr-0.5">
+                      {visibleMarginNotes.map((reaction, idx) => (
+                        <MarginNoteCard
+                          key={reaction.id}
+                          reaction={reaction}
+                          unitLabel={club.unitLabel}
+                          tethered={idx === 0 && !showAllNotes}
+                          isNewlyUnlocked={newlyUnlockedSet.has(reaction.id)}
+                          revealIndex={idx}
+                          canToggleVerdict={reaction.kind === "THEORY"}
+                          isUpdatingVerdict={updatingVerdictId === reaction.id}
+                          onToggleVerdict={handleToggleVerdict}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
-              );
-            })
-          )}
-        </section>
+
+                {/* Docked Bottom Note Composer + Proof-of-Read Wax-Seal Card */}
+                <div className="space-y-3">
+                  <MarginNoteComposer
+                    unitLabel={club.unitLabel}
+                    activeUnit={activeUnit}
+                    currentProgress={membership.currentProgress}
+                    actorName={membership.displayName.split(" ")[0]}
+                    actingUserId={membership.userId}
+                    privacyNotice={
+                      behindReaders.length > 0
+                        ? `Hidden from ${behindReaders.length} ${
+                            behindReaders.length === 1 ? "reader" : "readers"
+                          } behind ${shortUnit} ${activeUnit}`
+                        : `Visible to readers at or past ${shortUnit} ${activeUnit}`
+                    }
+                    selectedHighlight={selectedHighlight}
+                    onClearHighlight={() => setSelectedHighlight(null)}
+                    checkpoints={checkpoints}
+                    isSubmitting={isPosting}
+                    isSavingCheckpoint={isSavingCheckpoint}
+                    error={postError}
+                    onSubmit={handlePostReaction}
+                    onSaveCheckpoint={handleSaveCheckpoint}
+                    onDeleteCheckpoint={handleDeleteCheckpoint}
+                  />
+
+                  <ProofOfReadCard
+                    readerName={membership.displayName.split(" ")[0]}
+                    currentUnit={membership.currentProgress}
+                    unitLabel={club.unitLabel}
+                    pageLabel={activeChapterRow?.pageLabel}
+                    statusMode={mySealStatus}
+                    sealedAheadUnit={nextSealedAhead}
+                    brokenUnit={
+                      myBroken.length > 0 ? myBroken[myBroken.length - 1] : null
+                    }
+                    verifiedUnit={
+                      myVerified.length > 0
+                        ? myVerified[myVerified.length - 1]
+                        : null
+                    }
+                    onUnsealAhead={(unit) => triggerJump(unit)}
+                  />
+                </div>
+              </>
+            }
+          />
+        </div>
       </main>
 
-      <RlsProofDrawer feed={feed} actorLabel={membership.displayName} />
+      {/* Book Upload Modal (Amazon S3 Archive + EPUB/TXT/MD Parser) */}
+      {showUploadModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="upload-book-heading"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1A1917]/55 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-[14px] border border-[#E8E1D7] bg-[#FFFDF9] p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="upload-book-heading"
+                  className="font-serif text-xl font-semibold text-[#1A1917]"
+                >
+                  Upload Book to Reading Room
+                </h2>
+                <p className="mt-0.5 text-xs text-[#57534E]">
+                  Chapters are parsed into PostgreSQL 17 (RLS-protected) and
+                  archived in Amazon S3.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowUploadModal(false)}
+                className="cursor-pointer rounded-md p-1 text-[#8A8178] hover:bg-[#FAF7F2] hover:text-[#1A1917]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* S3 Integration Status Pill */}
+            <div className="mt-3 flex items-center gap-2 rounded-lg border border-[#E8E1D7] bg-[#FAF7F2] px-3 py-2 font-mono text-[10.5px]">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  feed.s3Configured ? "bg-[#059669]" : "bg-[#D97706]"
+                }`}
+              />
+              <span className="text-[#57534E]">
+                {feed.s3Configured
+                  ? "Amazon S3 Integration Connected · Raw file archival active"
+                  : "Postgres Chapter Parser Active · Connect S3 bucket to archive raw files"}
+              </span>
+            </div>
+
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              className="mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#D6CCC0] bg-[#FAF7F2]/60 px-4 py-7 text-center transition-colors hover:border-[#D97706] hover:bg-[#FEF3C7]/25"
+            >
+              {isUploadingBook ? (
+                <Loader2 className="h-7 w-7 animate-spin text-[#D97706]" />
+              ) : (
+                <CloudUpload className="h-7 w-7 text-[#D97706]" />
+              )}
+              <p className="mt-2 text-xs font-semibold text-[#1A1917]">
+                {isUploadingBook
+                  ? "Archiving & parsing chapters…"
+                  : "Choose DRM-free .epub, .txt, or .md file"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#8A8178]">
+                Up to 5 MB · Auto-splits chapters with drop-cap typesetting
+              </p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".epub,.txt,.md,application/epub+zip,text/plain,text/markdown"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handleBookFileUpload(f);
+                  e.target.value = "";
+                }}
+              />
+            </div>
+
+            {uploadError && (
+              <p className="mt-3 rounded-lg bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#991B1B]">
+                {uploadError}
+              </p>
+            )}
+
+            {uploadSuccess && (
+              <p className="mt-3 rounded-lg bg-[#ECFDF5] px-3 py-2 text-xs font-medium text-[#065F46]">
+                {uploadSuccess}
+              </p>
+            )}
+
+            <div className="mt-4 border-t border-[#E8E1D7] pt-3.5">
+              <button
+                type="button"
+                disabled={isUploadingBook}
+                onClick={() => void handleLoadSampleBook()}
+                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-[#E8E1D7] bg-[#FAF7F2] px-4 py-2 text-xs font-medium text-[#1A1917] transition-colors hover:border-[#D97706]/60 hover:bg-[#FEF3C7]/40 disabled:opacity-50"
+              >
+                <FileText className="h-3.5 w-3.5 text-[#D97706]" />
+                <span>
+                  Load Sample Mini-Book (The Glass Lighthouse · 20 Ch.)
+                </span>
+              </button>
+              <p className="mt-2 text-center text-[10px] text-[#8A8178]">
+                Upload only DRM-free, public-domain, or author-permitted texts
+                for your private club.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <RlsProofDrawer
+        feed={feed}
+        actorLabel={membership.displayName.split(" ")[0]}
+        modeLabel="SINGLE-READER EDITORIAL VIEW"
+      />
 
       <FinaleCardModal
         isOpen={showFinaleModal}

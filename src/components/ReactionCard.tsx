@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  CheckCircle2,
-  Clock,
-  MessageSquare,
-  Quote,
-  Sparkles,
-  XCircle,
-} from "lucide-react";
+import { CheckCircle2, Clock, XCircle } from "lucide-react";
 import type { ReactionItem, TheoryVerdict } from "@/lib/validation";
 
 interface ReactionCardProps {
@@ -21,24 +14,18 @@ interface ReactionCardProps {
   onToggleVerdict?: (reactionId: string, nextVerdict: TheoryVerdict) => void;
 }
 
-const KIND_META = {
+const KIND_STYLE = {
   REACTION: {
     label: "Reaction",
-    icon: MessageSquare,
-    badgeClass: "bg-[#F5F0E8] text-[#57534E] border-[#E7E0D6]",
-    edgeClass: "border-l-[#D6CCC0]",
+    textClass: "text-[#8A8178]",
   },
   THEORY: {
     label: "Theory",
-    icon: Sparkles,
-    badgeClass: "bg-[#FEF3C7]/85 text-[#92400E] border-[#F59E0B]/35",
-    edgeClass: "border-l-[#D97706]",
+    textClass: "text-[#C2670A] font-semibold",
   },
   QUOTE: {
     label: "Quote",
-    icon: Quote,
-    badgeClass: "bg-[#EDE9FE]/70 text-[#5B21B6] border-[#C4B5FD]/55",
-    edgeClass: "border-l-[#7C3AED]",
+    textClass: "text-[#6D28D9] font-semibold",
   },
 } as const;
 
@@ -49,11 +36,10 @@ export function ReactionCard({
   revealIndex = 0,
   canToggleVerdict = false,
   isUpdatingVerdict = false,
-  authorColor = "#D97706",
+  authorColor = "#C2670A",
   onToggleVerdict,
 }: ReactionCardProps) {
-  const kindInfo = KIND_META[reaction.kind];
-  const KindIcon = kindInfo.icon;
+  const kindInfo = KIND_STYLE[reaction.kind];
   const shortUnit =
     unitLabel === "Chapter"
       ? "Ch."
@@ -72,68 +58,63 @@ export function ReactionCard({
     <article
       style={
         isNewlyUnlocked
-          ? { animationDelay: `${Math.min(revealIndex * 90, 540)}ms` }
+          ? { animationDelay: `${Math.min(revealIndex * 80, 480)}ms` }
           : undefined
       }
-      className={`rounded-xl border border-l-[3px] bg-[#FFFDF9] p-3.5 shadow-[0_1px_2px_rgba(28,25,23,0.04)] transition-all ${
-        kindInfo.edgeClass
-      } ${
+      className={`border-t border-[#E8E1D7] py-3.5 first:border-t-0 first:pt-1 transition-colors ${
         isNewlyUnlocked
-          ? "animate-capsule-unlock border-[#D97706]"
-          : "border-[#E7E0D6] hover:border-[#D6CCC0] hover:shadow-[0_3px_10px_rgba(28,25,23,0.05)]"
+          ? "animate-capsule-unlock rounded-[10px] border-t-transparent px-3"
+          : ""
       }`}
     >
-      {/* Card Header */}
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      {/* Editorial Meta Row */}
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold text-white shadow-2xs"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[9px] font-semibold text-white"
             style={{ backgroundColor: authorColor }}
             aria-hidden="true"
           >
             {initials}
           </span>
-          <span className="text-xs font-semibold text-[#1C1917]">
+          <span className="text-[12.5px] font-semibold text-[#1C1917]">
             {reaction.authorName}
           </span>
-          <span className="rounded-md bg-[#FAF7F2] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#1C1917] ring-1 ring-[#E7E0D6]">
+          <span className="font-mono text-[11px] text-[#8A8178]">
             {shortUnit} {reaction.progressUnit}
           </span>
-        </div>
-
-        <div className="flex items-center gap-1.5">
           {isNewlyUnlocked && (
-            <span className="rounded-full bg-[#D1FAE5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#059669]">
-              Unlocked!
+            <span className="rounded-full bg-[#ECFDF5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#065F46]">
+              Unlocked
             </span>
           )}
-          <span
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${kindInfo.badgeClass}`}
-          >
-            <KindIcon className="h-3 w-3" />
-            {kindInfo.label}
-          </span>
         </div>
+
+        <span
+          className={`font-mono text-[10.5px] uppercase tracking-[0.04em] ${kindInfo.textClass}`}
+        >
+          {kindInfo.label}
+        </span>
       </div>
 
       {/* Note Body */}
       {reaction.kind === "QUOTE" ? (
-        <blockquote className="rounded-r-lg bg-[#FAF7F2]/70 py-1.5 pr-2.5 pl-3 font-serif text-[15.5px] italic leading-relaxed text-[#1C1917]">
+        <blockquote className="rounded-[10px] border border-[#E8E1D7] border-l-2 border-l-[#C2670A] bg-[#FAF7F2]/80 px-3.5 py-2.5 font-serif text-[16px] italic leading-[1.55] text-[#1C1917]">
           {reaction.body}
         </blockquote>
       ) : (
-        <p className="text-[14px] leading-relaxed text-[#1C1917]">
+        <p className="text-[14px] leading-[1.58] text-[#1C1917]">
           {reaction.body}
         </p>
       )}
 
       {/* Theory Verdict Row */}
       {reaction.kind === "THEORY" && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E0D6]/70 pt-2.5">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {reaction.verdict === "NAILED_IT" && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">
-                <CheckCircle2 className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#065F46]">
+                <CheckCircle2 className="h-3 w-3 text-[#059669]" />
                 Nailed It
                 {reaction.resolvedAtUnit
                   ? ` (${shortUnit} ${reaction.resolvedAtUnit})`
@@ -141,8 +122,8 @@ export function ReactionCard({
               </span>
             )}
             {reaction.verdict === "AGED_POORLY" && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#FEE2E2] px-2.5 py-0.5 text-[11px] font-semibold text-[#B91C1C]">
-                <XCircle className="h-3.5 w-3.5" />
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#B91C1C]">
+                <XCircle className="h-3 w-3" />
                 Aged Poorly
                 {reaction.resolvedAtUnit
                   ? ` (${shortUnit} ${reaction.resolvedAtUnit})`
@@ -150,7 +131,7 @@ export function ReactionCard({
               </span>
             )}
             {reaction.verdict === "PENDING" && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#F5F0E8] px-2.5 py-0.5 text-[11px] font-medium text-[#57534E]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#F4EFE6] px-2.5 py-0.5 font-mono text-[10.5px] font-medium text-[#57534E]">
                 <Clock className="h-3 w-3" />
                 Verdict Pending
               </span>
@@ -158,7 +139,7 @@ export function ReactionCard({
           </div>
 
           {canToggleVerdict && onToggleVerdict && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 disabled={isUpdatingVerdict}
@@ -168,10 +149,10 @@ export function ReactionCard({
                     reaction.verdict === "NAILED_IT" ? "PENDING" : "NAILED_IT"
                   )
                 }
-                className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                className={`min-h-[34px] cursor-pointer rounded-md px-2.5 text-[11px] font-medium transition-colors disabled:opacity-50 sm:min-h-[26px] sm:px-2 ${
                   reaction.verdict === "NAILED_IT"
                     ? "bg-[#15803D] text-white"
-                    : "border border-[#E7E0D6] bg-[#FAF7F2] text-[#15803D] hover:bg-[#DCFCE7]"
+                    : "border border-[#E8E1D7] bg-transparent text-[#57534E] hover:border-[#15803D]/50 hover:text-[#15803D]"
                 }`}
               >
                 Nailed It
@@ -187,10 +168,10 @@ export function ReactionCard({
                       : "AGED_POORLY"
                   )
                 }
-                className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                className={`min-h-[34px] cursor-pointer rounded-md px-2.5 text-[11px] font-medium transition-colors disabled:opacity-50 sm:min-h-[26px] sm:px-2 ${
                   reaction.verdict === "AGED_POORLY"
                     ? "bg-[#B91C1C] text-white"
-                    : "border border-[#E7E0D6] bg-[#FAF7F2] text-[#B91C1C] hover:bg-[#FEE2E2]"
+                    : "border border-[#E8E1D7] bg-transparent text-[#57534E] hover:border-[#B91C1C]/50 hover:text-[#B91C1C]"
                 }`}
               >
                 Aged Poorly

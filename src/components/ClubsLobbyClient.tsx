@@ -402,7 +402,7 @@ export function ClubsLobbyClient() {
             setShowCreateModal(true);
           }}
           data-testid="open-create-club-btn"
-          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#1C1917] px-4 py-2.5 text-sm font-semibold text-[#FAF7F2] shadow-xs transition-colors hover:bg-[#D97706]"
+          className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#1C1917] px-4 text-sm font-semibold text-[#FAF7F2] transition-colors hover:bg-[#C2670A] sm:min-h-[40px]"
         >
           <Plus className="h-4 w-4" />
           <span>Start a New Club</span>
@@ -436,53 +436,55 @@ export function ClubsLobbyClient() {
       )}
 
       {/* Join by Invite Code Bar */}
-      <section className="mb-6 rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9] p-4 shadow-xs">
+      <section className="mb-6 rounded-[14px] border border-[#E8E1D7] bg-[#FFFDF9] p-4 shadow-[0_1px_2px_rgba(28,25,23,0.03)]">
         <form
           onSubmit={(e) => void handleJoinClub(e)}
           className="flex flex-col gap-3 md:flex-row md:items-end"
         >
-          <div className="flex-1">
-            <label
-              htmlFor="join-code-input"
-              className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#1C1917]"
-            >
-              <KeyRound className="h-3.5 w-3.5 text-[#D97706]" />
-              <span>Join with Invite Code</span>
-            </label>
-            <input
-              id="join-code-input"
-              type="text"
-              maxLength={8}
-              value={joinCode}
-              onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-              placeholder="e.g. K9P4M2"
-              className="w-full rounded-xl border border-[#E7E0D6] bg-[#FAF7F2]/60 px-3.5 py-2 font-mono text-sm font-semibold uppercase tracking-wider text-[#1C1917] placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-[#57534E]/60 focus:border-[#D97706] focus:bg-[#FFFDF9] focus:outline-none"
-            />
-          </div>
+          <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="join-code-input"
+                className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#1C1917]"
+              >
+                <KeyRound className="h-3.5 w-3.5 text-[#C2670A]" />
+                <span>Join with Invite Code</span>
+              </label>
+              <input
+                id="join-code-input"
+                type="text"
+                maxLength={8}
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                placeholder="e.g. K9P4M2"
+                className="min-h-[44px] w-full rounded-[10px] border border-[#E8E1D7] bg-[#FAF7F2]/70 px-3.5 font-mono text-sm font-semibold uppercase tracking-wider text-[#1C1917] placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-[#8A8178] focus:border-[#C2670A] focus:bg-[#FFFDF9] focus:outline-none sm:min-h-[40px]"
+              />
+            </div>
 
-          <div className="flex-1">
-            <label
-              htmlFor="join-name-input"
-              className="mb-1 block text-xs font-semibold text-[#1C1917]"
-            >
-              Your Display Name
-            </label>
-            <input
-              id="join-name-input"
-              type="text"
-              maxLength={60}
-              value={joinDisplayName}
-              onChange={(e) => setJoinDisplayName(e.target.value)}
-              placeholder="How friends see you"
-              className="w-full rounded-xl border border-[#E7E0D6] bg-[#FAF7F2]/60 px-3.5 py-2 text-sm text-[#1C1917] placeholder:text-[#57534E]/60 focus:border-[#D97706] focus:bg-[#FFFDF9] focus:outline-none"
-            />
+            <div>
+              <label
+                htmlFor="join-name-input"
+                className="mb-1 block text-xs font-semibold text-[#1C1917]"
+              >
+                Your Display Name
+              </label>
+              <input
+                id="join-name-input"
+                type="text"
+                maxLength={60}
+                value={joinDisplayName}
+                onChange={(e) => setJoinDisplayName(e.target.value)}
+                placeholder="How friends see you"
+                className="min-h-[44px] w-full rounded-[10px] border border-[#E8E1D7] bg-[#FAF7F2]/70 px-3.5 text-sm text-[#1C1917] placeholder:text-[#8A8178] focus:border-[#C2670A] focus:bg-[#FFFDF9] focus:outline-none sm:min-h-[40px]"
+              />
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={joining}
             data-testid="join-club-submit-btn"
-            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#D97706]/40 bg-[#FEF3C7] px-5 py-2 text-sm font-semibold text-[#92400E] transition-colors hover:border-[#D97706] hover:bg-[#FDE68A] disabled:opacity-60"
+            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-[#C2670A]/35 bg-[#FEF3C7] px-5 text-sm font-semibold text-[#92400E] transition-colors hover:border-[#C2670A] disabled:opacity-60 sm:min-h-[40px]"
           >
             {joining ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -547,15 +549,15 @@ export function ClubsLobbyClient() {
             return (
               <article
                 key={club.id}
-                className="group flex flex-col overflow-hidden rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9] shadow-xs transition-all hover:border-[#D97706]/60 hover:shadow-md"
+                className="group flex flex-col overflow-hidden rounded-[14px] border border-[#E8E1D7] bg-[#FFFDF9] shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition-all hover:border-[#D6CCC0] hover:shadow-[0_6px_20px_-6px_rgba(28,25,23,0.08)]"
               >
                 <div
-                  className="h-2 w-full"
+                  className="h-1.5 w-full"
                   style={{ backgroundColor: club.coverAccent }}
                 />
                 <div className="flex flex-1 flex-col p-4">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#E7E0D6] bg-[#FAF7F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#57534E]">
+                    <span className="inline-flex items-center gap-1 font-mono text-[10.5px] font-semibold uppercase tracking-[0.04em] text-[#8A8178]">
                       <MediaIcon className="h-3 w-3" />
                       {media.label}
                     </span>
@@ -564,13 +566,13 @@ export function ClubsLobbyClient() {
                       type="button"
                       onClick={() => void handleCopyCode(club.inviteCode)}
                       title="Copy invite code"
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-md bg-[#FAF7F2] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#1C1917] ring-1 ring-[#E7E0D6] transition-colors hover:bg-[#FEF3C7] hover:text-[#92400E]"
+                      className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-md border border-[#E8E1D7] bg-[#FAF7F2] px-2 font-mono text-[11px] font-semibold text-[#1C1917] transition-colors hover:border-[#C2670A]/40 hover:bg-[#FEF3C7] hover:text-[#92400E]"
                     >
                       <span>{club.inviteCode}</span>
                       {copiedCode === club.inviteCode ? (
                         <Check className="h-3 w-3 text-[#059669]" />
                       ) : (
-                        <Copy className="h-3 w-3 text-[#57534E]" />
+                        <Copy className="h-3 w-3 text-[#8A8178]" />
                       )}
                     </button>
                   </div>
@@ -585,9 +587,9 @@ export function ClubsLobbyClient() {
                   )}
 
                   {/* Progress meter */}
-                  <div className="mt-4 pt-3 border-t border-[#E7E0D6]/70">
+                  <div className="mt-4 border-t border-[#E8E1D7] pt-3">
                     <div className="mb-1.5 flex items-center justify-between font-mono text-[11px]">
-                      <span className="text-[#57534E]">
+                      <span className="text-[#8A8178]">
                         {club.myDisplayName || "You"}
                       </span>
                       <span className="font-semibold text-[#1C1917]">
@@ -595,7 +597,7 @@ export function ClubsLobbyClient() {
                         %)
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#E7E0D6]">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E8E1D7]">
                       <div
                         className="h-full rounded-full transition-all"
                         style={{
@@ -608,7 +610,7 @@ export function ClubsLobbyClient() {
 
                   <Link
                     href={`/club/${club.inviteCode}`}
-                    className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#1C1917] px-4 py-2 text-xs font-semibold text-[#FAF7F2] transition-colors group-hover:bg-[#D97706]"
+                    className="mt-4 inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-[10px] bg-[#1C1917] px-4 text-xs font-semibold text-[#FAF7F2] transition-colors group-hover:bg-[#C2670A] sm:min-h-[36px]"
                   >
                     <span>Open Club Room</span>
                     <ArrowRight className="h-3.5 w-3.5" />

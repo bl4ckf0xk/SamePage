@@ -467,11 +467,11 @@ export function FinaleCardModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="finale-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/70 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/65 p-4 backdrop-blur-xs"
     >
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9] shadow-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-[16px] border border-[#E8E1D7] bg-[#FFFDF9] shadow-2xl">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E0D6] px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E1D7] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FEF3C7] text-[#92400E]">
               <Sparkles className="h-4 w-4" />
@@ -483,9 +483,8 @@ export function FinaleCardModal({
               >
                 Theory vs. Reality Finale Card
               </h2>
-              <p className="text-[11px] text-[#57534E]">
-                Pure client-side HTML5 Canvas export (2× retina PNG · zero S3
-                cost)
+              <p className="text-[11px] text-[#8A8178]">
+                Pure client-side HTML5 Canvas export · 2× retina PNG
               </p>
             </div>
           </div>
@@ -494,21 +493,21 @@ export function FinaleCardModal({
             type="button"
             onClick={onClose}
             aria-label="Close finale recap modal"
-            className="cursor-pointer rounded-lg p-1.5 text-[#57534E] hover:bg-[#FAF7F2] hover:text-[#1C1917]"
+            className="flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg text-[#8A8178] hover:bg-[#F4EFE6] hover:text-[#1C1917]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         {/* Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E0D6] bg-[#FAF7F2]/80 px-5 py-2.5">
-          <div className="inline-flex rounded-lg border border-[#E7E0D6] bg-[#FFFDF9] p-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E1D7] bg-[#FAF7F2] px-5 py-2.5">
+          <div className="inline-flex rounded-[10px] border border-[#E8E1D7] bg-[#F4EFE6] p-0.5">
             <button
               type="button"
               onClick={() => setFormat("portrait")}
-              className={`cursor-pointer rounded-md px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
+              className={`min-h-[36px] cursor-pointer rounded-lg px-3 font-mono text-[11px] font-semibold transition-colors sm:min-h-[30px] ${
                 format === "portrait"
-                  ? "bg-[#1C1917] text-[#FAF7F2]"
+                  ? "bg-[#FFFDF9] text-[#1C1917] shadow-[0_1px_2px_rgba(28,25,23,0.06)]"
                   : "text-[#57534E] hover:text-[#1C1917]"
               }`}
             >
@@ -517,9 +516,9 @@ export function FinaleCardModal({
             <button
               type="button"
               onClick={() => setFormat("landscape")}
-              className={`cursor-pointer rounded-md px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
+              className={`min-h-[36px] cursor-pointer rounded-lg px-3 font-mono text-[11px] font-semibold transition-colors sm:min-h-[30px] ${
                 format === "landscape"
-                  ? "bg-[#1C1917] text-[#FAF7F2]"
+                  ? "bg-[#FFFDF9] text-[#1C1917] shadow-[0_1px_2px_rgba(28,25,23,0.06)]"
                   : "text-[#57534E] hover:text-[#1C1917]"
               }`}
             >
@@ -532,7 +531,7 @@ export function FinaleCardModal({
             onClick={handleDownload}
             disabled={rendering}
             data-testid="download-finale-png-btn"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1C1917] px-4 py-1.5 text-xs font-semibold text-[#FAF7F2] shadow-xs transition-colors hover:bg-[#D97706] disabled:opacity-60"
+            className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#1C1917] px-4 text-xs font-semibold text-[#FAF7F2] transition-colors hover:bg-[#C2670A] disabled:opacity-60 sm:min-h-[34px]"
           >
             {rendering ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -544,14 +543,14 @@ export function FinaleCardModal({
         </div>
 
         {/* Live Canvas Preview */}
-        <div className="flex flex-1 items-center justify-center overflow-auto bg-[#E7E0D6]/55 p-4 sm:p-6">
+        <div className="flex flex-1 items-center justify-center overflow-auto bg-[#F4EFE6] p-4 sm:p-6">
           <canvas
             ref={canvasRef}
             data-testid="finale-recap-canvas"
-            className={`rounded-lg border border-[#D6CCC0] bg-[#FAF7F2] shadow-lg ${
+            className={`rounded-lg border border-[#D6CCC0] bg-[#FAF7F2] shadow-md ${
               format === "portrait"
                 ? "max-h-[60vh] w-auto max-w-full"
-                : "w-full max-w-2xl h-auto"
+                : "h-auto w-full max-w-2xl"
             }`}
           />
         </div>

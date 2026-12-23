@@ -9,10 +9,13 @@ import {
   SANDBOX_COOKIE_NAME,
   getSandboxActorClient,
 } from "@/lib/sandbox-seed";
+import { isS3BookStorageConfigured } from "@/lib/book-storage";
 import type {
+  BookSource,
   ChapterCheckpoint,
   CheckpointPass,
   CheckpointPassMode,
+  ClubChapter,
   ClubFeedResponse,
   ClubMember,
   ClubSummary,
@@ -44,7 +47,21 @@ export interface DbClubRow {
   cover_accent: string;
   created_by?: string;
   is_sandbox: boolean;
+  book_s3_key?: string | null;
+  book_filename?: string | null;
+  book_source?: BookSource | null;
   created_at: string;
+}
+
+export interface DbClubChapterRow {
+  id: string;
+  club_id: string;
+  progress_unit: number;
+  chapter_title: string;
+  page_label: string;
+  prose_body: string;
+  updated_by: string;
+  updated_at: string;
 }
 
 export interface DbMemberRow {
@@ -65,6 +82,7 @@ export interface DbReactionRow {
   progress_unit: number;
   kind: ReactionKind;
   body: string;
+  highlight_quote?: string | null;
   verdict: TheoryVerdict;
   resolved_at_unit: number | null;
   created_at: string;
@@ -109,7 +127,22 @@ export function mapClubRow(row: DbClubRow): ClubSummary {
     totalUnits: Number(row.total_units),
     coverAccent: String(row.cover_accent ?? "#D97706"),
     isSandbox: Boolean(row.is_sandbox),
+    bookFilename: row.book_filename ?? null,
+    bookSource: row.book_source ?? "COMPANION",
     createdAt: String(row.created_at),
+  };
+}
+
+export function mapClubChapterRow(row: DbClubChapterRow): ClubChapter {
+  return {
+    id: String(row.id),
+    clubId: String(row.club_id),
+    progressUnit: Number(row.progress_unit),
+    chapterTitle: String(row.chapter_title ?? ""),
+    pageLabel: String(row.page_label ?? ""),
+    proseBody: String(row.prose_body ?? ""),
+    updatedBy: String(row.updated_by),
+    updatedAt: String(row.updated_at),
   };
 }
 
@@ -133,6 +166,7 @@ export function mapReactionRow(row: DbReactionRow): ReactionItem {
     progressUnit: Number(row.progress_unit),
     kind: row.kind,
     body: String(row.body),
+    highlightQuote: row.highlight_quote ?? null,
     verdict: row.verdict,
     resolvedAtUnit:
       row.resolved_at_unit === null || row.resolved_at_unit === undefined
@@ -178,6 +212,94 @@ function isMissingCheckpointRelationError(err: unknown): boolean {
     msg.includes("chapter_checkpoints") ||
     msg.includes("checkpoint_passes")
   );
+}
+
+function isMissingChapterRelationError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const record = err as { code?: unknown; message?: unknown };
+  const msg = typeof record.message === "string" ? record.message : "";
+  return (
+    record.code === "42P01" ||
+    record.code === "42703" ||
+    record.code === "PGRST205" ||
+    record.code === "PGRST204" ||
+    msg.includes("club_chapters") ||
+    msg.includes("highlight_quote") ||
+    msg.includes("book_s3_key") ||
+    msg.includes("book_filename") ||
+    msg.includes("book_source")
+  );
+}
+
+type DbQueryError = { code?: string; message?: string } | null;
+type DbQueryResult = { data: unknown; error: DbQueryError };
+
+// Club rows (title, total units, ...) almost never change. Cache per user+code for a short
+// time to remove one serial round trip from every API call. Membership and every
+// spoiler-protected read still hit PostgreSQL 17 RLS on every request.
+const CLUB_CACHE_TTL_MS = 60 * 1000;
+const clubRowCache = new Map<string, { row: DbClubRow; expires: number }>();
+
+export function invalidateClubCache(): void {
+  clubRowCache.clear();
+}
+
+const CLUB_SELECT_BASE =
+  "id, invite_code, title, author_or_creator, media_type, unit_label, total_units, cover_accent, created_by, is_sandbox, created_at";
+let clubBookColumnsAvailable: boolean | null = null;
+
+async function queryClubRow(
+  client: AmplifyDataClient,
+  code: string
+): Promise<DbQueryResult> {
+  if (clubBookColumnsAvailable !== false) {
+    const res = (await client
+      .from("clubs")
+      .select(`${CLUB_SELECT_BASE}, book_filename, book_source`)
+      .eq("invite_code", code)
+      .maybeSingle()) as unknown as DbQueryResult;
+    if (!res.error) {
+      clubBookColumnsAvailable = true;
+      return res;
+    }
+    if (!isMissingChapterRelationError(res.error)) return res;
+    clubBookColumnsAvailable = false;
+  }
+  return (await client
+    .from("clubs")
+    .select(CLUB_SELECT_BASE)
+    .eq("invite_code", code)
+    .maybeSingle()) as unknown as DbQueryResult;
+}
+
+const REACTION_SELECT_BASE =
+  "id, club_id, author_id, author_name, progress_unit, kind, body, verdict, resolved_at_unit, created_at";
+let reactionHighlightColumnAvailable: boolean | null = null;
+
+async function queryReactions(
+  client: AmplifyDataClient,
+  clubId: string
+): Promise<DbQueryResult> {
+  const run = async (cols: string) =>
+    (await client
+      .from("reactions")
+      .select(cols)
+      .eq("club_id", clubId)
+      .order("progress_unit", { ascending: true })
+      .order("created_at", {
+        ascending: true,
+      })) as unknown as DbQueryResult;
+
+  if (reactionHighlightColumnAvailable !== false) {
+    const res = await run(`${REACTION_SELECT_BASE}, highlight_quote`);
+    if (!res.error) {
+      reactionHighlightColumnAvailable = true;
+      return res;
+    }
+    if (!isMissingChapterRelationError(res.error)) return res;
+    reactionHighlightColumnAvailable = false;
+  }
+  return run(REACTION_SELECT_BASE);
 }
 
 export type ResolveClubContextResult =
@@ -260,13 +382,23 @@ export async function resolveClubActorContext(
     user = authCtx.user;
   }
 
-  const { data: clubRow, error: clubError } = await client
-    .from("clubs")
-    .select(
-      "id, invite_code, title, author_or_creator, media_type, unit_label, total_units, cover_accent, created_by, is_sandbox, created_at"
-    )
-    .eq("invite_code", normalizedCode)
-    .maybeSingle();
+  const clubCacheKey = `${user.id}:${normalizedCode}`;
+  const cachedClub = clubRowCache.get(clubCacheKey);
+  let clubRow: unknown = null;
+  let clubError: DbQueryError = null;
+  if (cachedClub && cachedClub.expires > Date.now()) {
+    clubRow = { ...cachedClub.row };
+  } else {
+    const clubRes = await queryClubRow(client, normalizedCode);
+    clubRow = clubRes.data;
+    clubError = clubRes.error;
+    if (!clubRes.error && clubRes.data) {
+      clubRowCache.set(clubCacheKey, {
+        row: { ...(clubRes.data as DbClubRow) },
+        expires: Date.now() + CLUB_CACHE_TTL_MS,
+      });
+    }
+  }
 
   if (clubError) {
     const unavailable = isDatabaseUnavailableError(clubError);
@@ -351,8 +483,14 @@ export async function fetchClubFeed(
   club: DbClubRow,
   membership: DbMemberRow
 ): Promise<ClubFeedResponse> {
-  const [membersRes, reactionsRes, vaultsRes, checkpointsRes, passesRes] =
-    await Promise.all([
+  const [
+    membersRes,
+    reactionsRes,
+    vaultsRes,
+    checkpointsRes,
+    passesRes,
+    chaptersRes,
+  ] = await Promise.all([
       client
         .from("memberships")
         .select(
@@ -363,14 +501,7 @@ export async function fetchClubFeed(
         .order("display_name", { ascending: true }),
       // No TypeScript spoiler filtering here — PostgreSQL 17 `spoiler_shield_select`
       // physically withholds every future reaction row at the database layer.
-      client
-        .from("reactions")
-        .select(
-          "id, club_id, author_id, author_name, progress_unit, kind, body, verdict, resolved_at_unit, created_at"
-        )
-        .eq("club_id", club.id)
-        .order("progress_unit", { ascending: true })
-        .order("created_at", { ascending: true }),
+      queryReactions(client, club.id),
       client.rpc("get_locked_vault_counts", {
         p_club_id: club.id,
       }),
@@ -384,6 +515,13 @@ export async function fetchClubFeed(
       client
         .from("checkpoint_passes")
         .select("user_id, progress_unit, pass_mode, created_at")
+        .eq("club_id", club.id)
+        .order("progress_unit", { ascending: true }),
+      client
+        .from("club_chapters")
+        .select(
+          "id, club_id, progress_unit, chapter_title, page_label, updated_by, updated_at"
+        )
         .eq("club_id", club.id)
         .order("progress_unit", { ascending: true }),
     ]);
@@ -427,9 +565,19 @@ export async function fetchClubFeed(
       `Failed to fetch checkpoint passes: ${passesRes.error.message}`
     );
   }
+  if (chaptersRes.error && !isMissingChapterRelationError(chaptersRes.error)) {
+    if (isDatabaseUnavailableError(chaptersRes.error)) {
+      throw createDbUnavailableError(chaptersRes.error.message);
+    }
+    console.warn("[club_chapters] skipped:", chaptersRes.error.message);
+  }
+
+  const chapters = chaptersRes.error
+    ? []
+    : ((chaptersRes.data ?? []) as DbClubChapterRow[]).map(mapClubChapterRow);
 
   const members = ((membersRes.data ?? []) as DbMemberRow[]).map(mapMemberRow);
-  const unlockedReactions = ((reactionsRes.data ?? []) as DbReactionRow[]).map(
+  const unlockedReactions = ((reactionsRes.data ?? []) as unknown as DbReactionRow[]).map(
     mapReactionRow
   );
   const lockedVaults: LockedVault[] = (
@@ -487,6 +635,8 @@ export async function fetchClubFeed(
     lockedVaults,
     checkpoints,
     checkpointPasses,
+    chapters,
+    s3Configured: isS3BookStorageConfigured(),
     rlsProof: {
       engine: RLS_ENGINE_LABEL,
       postgresRole: "authenticated",

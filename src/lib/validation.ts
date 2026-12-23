@@ -10,6 +10,12 @@ export const CHECKPOINT_PASS_MODES = [
   "VERIFIED",
   "BROKEN_SEAL",
 ] as const;
+export const BOOK_SOURCES = [
+  "COMPANION",
+  "S3_UPLOAD",
+  "POSTGRES_ONLY",
+  "SAMPLE",
+] as const;
 
 export type MediaType = (typeof MEDIA_TYPES)[number];
 export type UnitLabel = (typeof UNIT_LABELS)[number];
@@ -17,6 +23,7 @@ export type ReactionKind = (typeof REACTION_KINDS)[number];
 export type TheoryVerdict = (typeof THEORY_VERDICTS)[number];
 export type SandboxActor = (typeof SANDBOX_ACTORS)[number];
 export type CheckpointPassMode = (typeof CHECKPOINT_PASS_MODES)[number];
+export type BookSource = (typeof BOOK_SOURCES)[number];
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 
@@ -120,6 +127,12 @@ export const CreateReactionSchema = z.object({
     .trim()
     .min(1, "Write a note before posting.")
     .max(600, "Notes must be 600 characters or fewer."),
+  highlightQuote: z
+    .string()
+    .trim()
+    .max(280, "Highlighted quote must be 280 characters or fewer.")
+    .nullable()
+    .optional(),
 });
 
 export const UpdateVerdictSchema = z.object({
@@ -206,7 +219,20 @@ export interface ClubSummary {
   totalUnits: number;
   coverAccent: string;
   isSandbox: boolean;
+  bookFilename?: string | null;
+  bookSource?: BookSource;
   createdAt: string;
+}
+
+export interface ClubChapter {
+  id: string;
+  clubId: string;
+  progressUnit: number;
+  chapterTitle: string;
+  pageLabel: string;
+  proseBody: string;
+  updatedBy: string;
+  updatedAt: string;
 }
 
 export interface ClubListItem extends ClubSummary {
@@ -232,6 +258,7 @@ export interface ReactionItem {
   progressUnit: number;
   kind: ReactionKind;
   body: string;
+  highlightQuote?: string | null;
   verdict: TheoryVerdict;
   resolvedAtUnit: number | null;
   createdAt: string;
@@ -283,6 +310,8 @@ export interface ClubFeedResponse {
   lockedVaults: LockedVault[];
   checkpoints: ChapterCheckpoint[];
   checkpointPasses: CheckpointPass[];
+  chapters?: ClubChapter[];
+  s3Configured?: boolean;
   rlsProof: RlsProof;
 }
 

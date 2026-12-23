@@ -1,15 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  Check,
-  KeyRound,
-  Loader2,
-  Send,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Check, KeyRound, Loader2, Send, Trash2, X } from "lucide-react";
 import type { ChapterCheckpoint, ReactionKind } from "@/lib/validation";
 
 export interface PresetChip {
@@ -29,6 +21,7 @@ interface ReactionComposerProps {
   isSubmitting?: boolean;
   isSavingCheckpoint?: boolean;
   error?: string | null;
+  variant?: "card" | "flat";
   onSubmit: (payload: {
     progressUnit: number;
     kind: ReactionKind;
@@ -59,6 +52,7 @@ export function ReactionComposer({
   isSubmitting = false,
   isSavingCheckpoint = false,
   error = null,
+  variant = "card",
   onSubmit,
   onSaveCheckpoint,
   onDeleteCheckpoint,
@@ -184,7 +178,9 @@ export function ReactionComposer({
       setSealQuestion("");
       setSealAnswersRaw("");
       setSealHint("");
-      setSealSavedMsg(`Removed Proof-of-Read seal from ${shortUnit} ${progressUnit}.`);
+      setSealSavedMsg(
+        `Removed Proof-of-Read seal from ${shortUnit} ${progressUnit}.`
+      );
       setTimeout(() => setSealSavedMsg(null), 3500);
     }
   };
@@ -196,62 +192,87 @@ export function ReactionComposer({
 
   const displayError = localError || error;
 
+  const containerClass =
+    variant === "flat"
+      ? "border-b border-[#E8E1D7] bg-[#FAF7F2]/40 px-5 py-3.5"
+      : "rounded-[10px] border border-[#E8E1D7] bg-[#FAF7F2]/80 p-3.5";
+
   return (
-    <div className="rounded-2xl border border-[#E7E0D6] bg-[#FFFDF9] p-4 shadow-[0_1px_3px_rgba(28,25,23,0.04)]">
-      {/* 1-Click Preset Spoiler Chips */}
+    <div className={containerClass}>
+      {/* 1-Click Preset Spoiler Chips (restrained warm hairline style) */}
       {presetChips.length > 0 && (
-        <div className="mb-3 border-b border-[#E7E0D6]/70 pb-3">
-          <div className="mb-1.5 flex items-center gap-1 text-[11px] font-medium text-[#57534E]">
-            <Sparkles className="h-3 w-3 text-[#D97706]" />
-            <span>1-Click Live RLS Test (posts as {actorName}):</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {presetChips.map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                disabled={isSubmitting || currentProgress < 1}
-                onClick={() => void handlePresetClick(chip)}
-                className="cursor-pointer rounded-full border border-[#D97706]/35 bg-[#FEF3C7]/70 px-2.5 py-1 text-xs font-medium text-[#92400E] transition-all hover:border-[#D97706] hover:bg-[#FEF3C7] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                + {chip.label}
-              </button>
-            ))}
-          </div>
+        <div className="mb-2.5 flex flex-wrap gap-1.5">
+          {presetChips.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              disabled={isSubmitting || currentProgress < 1}
+              onClick={() => void handlePresetClick(chip)}
+              className="min-h-[36px] cursor-pointer rounded-full border border-[#E8E1D7] bg-[#FFFDF9] px-3 text-[11.5px] font-medium text-[#57534E] transition-colors hover:border-[#C2670A]/60 hover:bg-[#FAF7F2] hover:text-[#1C1917] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[28px]"
+            >
+              + {chip.label}
+            </button>
+          ))}
         </div>
       )}
 
-      <form onSubmit={(e) => void handleFormSubmit(e)} className="space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Kind segmented control */}
-          <div className="inline-flex rounded-lg border border-[#E7E0D6] bg-[#FAF7F2] p-0.5">
-            {KINDS.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                onClick={() => setKind(item.value)}
-                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                  kind === item.value
-                    ? "bg-[#1C1917] text-[#FAF7F2] shadow-xs"
-                    : "text-[#57534E] hover:text-[#1C1917]"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+      <form onSubmit={(e) => void handleFormSubmit(e)} className="space-y-2">
+        <textarea
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          maxLength={600}
+          rows={2}
+          placeholder={`Drafting a ${unitLabel} ${progressUnit} ${kind.toLowerCase()} as ${actorName}…`}
+          className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[#1C1917] placeholder:text-[#8A8178] focus:outline-none"
+        />
 
+        {displayError && (
+          <p className="rounded-md bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-medium text-[#B91C1C]">
+            {displayError}
+          </p>
+        )}
+
+        {sealSavedMsg && (
+          <p
+            data-testid="seal-saved-toast"
+            className="flex items-center gap-1.5 rounded-lg bg-[#ECFDF5] px-2.5 py-1.5 text-xs font-medium text-[#065F46]"
+          >
+            <Check className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
+            <span>{sealSavedMsg}</span>
+          </p>
+        )}
+
+        {/* Controls Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E8E1D7]/80 pt-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
+            {/* Kind segmented control */}
+            <div className="inline-flex rounded-lg border border-[#E8E1D7]/80 bg-[#F4EFE6]/70 p-0.5">
+              {KINDS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => setKind(item.value)}
+                  className={`min-h-[34px] cursor-pointer rounded-md px-2.5 text-[11px] font-medium transition-colors sm:min-h-[26px] ${
+                    kind === item.value
+                      ? "bg-[#FFFDF9] font-semibold text-[#1C1917] shadow-[0_1px_2px_rgba(28,25,23,0.05)]"
+                      : "text-[#57534E] hover:text-[#1C1917]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
             {/* Proof-of-Read Seal Toggle Pill */}
             {onSaveCheckpoint && currentProgress >= 1 && (
               <button
                 type="button"
                 onClick={handleToggleSealDrawer}
                 data-testid="toggle-seal-drawer-btn"
-                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium transition-colors sm:min-h-[28px] ${
                   sealOpen || existingCheckpoint
-                    ? "border-[#9A3412]/45 bg-[#FFEDD5] text-[#9A3412] hover:bg-[#FED7AA]"
-                    : "border-[#E7E0D6] bg-[#FAF7F2] text-[#57534E] hover:border-[#D97706] hover:text-[#1C1917]"
+                    ? "border-[#991B1B]/30 bg-[#FFFDF9] font-semibold text-[#991B1B] hover:border-[#991B1B]"
+                    : "border-[#E8E1D7] bg-[#FFFDF9] text-[#57534E] hover:border-[#C2670A] hover:text-[#1C1917]"
                 }`}
               >
                 <KeyRound className="h-3 w-3" />
@@ -263,78 +284,45 @@ export function ReactionComposer({
               </button>
             )}
 
-            {/* Unit selector (capped at currentProgress) */}
-            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#57534E]">
-              <span>Tag:</span>
-              <select
-                value={progressUnit}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setProgressUnit(next);
-                  const cp =
-                    checkpoints.find((c) => c.progressUnit === next) ?? null;
-                  if (sealOpen) {
-                    setSealQuestion(cp?.question ?? "");
-                    setSealHint(cp?.hint ?? "");
-                    setSealAnswersRaw("");
-                  }
-                }}
-                aria-label={`Tag ${unitLabel.toLowerCase()}`}
-                className="rounded-lg border border-[#E7E0D6] bg-[#FAF7F2] px-2 py-1 font-mono text-xs font-semibold text-[#1C1917] focus:border-[#D97706] focus:outline-none"
-              >
-                {Array.from(
-                  { length: Math.max(1, currentProgress) },
-                  (_, idx) => idx + 1
-                )
-                  .reverse()
-                  .map((u) => (
-                    <option key={u} value={u}>
-                      {shortUnit} {u}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            {/* Unit selector */}
+            <select
+              value={progressUnit}
+              onChange={(e) => {
+                const next = Number(e.target.value);
+                setProgressUnit(next);
+                const cp =
+                  checkpoints.find((c) => c.progressUnit === next) ?? null;
+                if (sealOpen) {
+                  setSealQuestion(cp?.question ?? "");
+                  setSealHint(cp?.hint ?? "");
+                  setSealAnswersRaw("");
+                }
+              }}
+              aria-label={`Tag ${unitLabel.toLowerCase()}`}
+              className="min-h-[34px] rounded-lg border border-[#E8E1D7] bg-[#FFFDF9] px-2 font-mono text-[11px] font-medium text-[#1C1917] focus:border-[#C2670A] focus:outline-none sm:min-h-[28px]"
+            >
+              {Array.from(
+                { length: Math.max(1, currentProgress) },
+                (_, idx) => idx + 1
+              )
+                .reverse()
+                .map((u) => (
+                  <option key={u} value={u}>
+                    {shortUnit} {u}
+                  </option>
+                ))}
+            </select>
           </div>
-        </div>
 
-        <textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          maxLength={600}
-          rows={2}
-          placeholder={`Drop a ${unitLabel} ${progressUnit} ${kind.toLowerCase()} as ${actorName}…`}
-          className="w-full resize-none rounded-xl border border-[#E7E0D6] bg-[#FAF7F2]/60 px-3 py-2 text-sm text-[#1C1917] placeholder:text-[#57534E]/70 focus:border-[#D97706] focus:bg-[#FFFDF9] focus:outline-none"
-        />
-
-        {displayError && (
-          <p className="rounded-md bg-[#FEE2E2] px-2.5 py-1.5 text-xs font-medium text-[#B91C1C]">
-            {displayError}
-          </p>
-        )}
-
-        {sealSavedMsg && (
-          <p
-            data-testid="seal-saved-toast"
-            className="flex items-center gap-1.5 rounded-lg border border-[#059669]/30 bg-[#D1FAE5] px-2.5 py-1.5 text-xs font-medium text-[#065F46]"
-          >
-            <Check className="h-3.5 w-3.5 shrink-0 text-[#059669]" />
-            <span>{sealSavedMsg}</span>
-          </p>
-        )}
-
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[11px] text-[#57534E]">
-            {body.length}/600 · RLS allows ≤ {shortUnit} {currentProgress}
-          </span>
           <button
             type="submit"
             disabled={isSubmitting || currentProgress < 1}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#1C1917] px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F2] shadow-xs transition-colors hover:bg-[#D97706] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#1C1917] bg-[#1C1917] px-3 text-[11.5px] font-medium text-[#FAF7F2] transition-colors hover:border-[#C2670A] hover:bg-[#C2670A] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-[30px] sm:w-auto"
           >
             {isSubmitting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-3 w-3 animate-spin" />
             ) : (
-              <Send className="h-3.5 w-3.5" />
+              <Send className="h-3 w-3" />
             )}
             <span>
               Post to {shortUnit} {progressUnit}
@@ -348,36 +336,35 @@ export function ReactionComposer({
         <form
           onSubmit={(e) => void handleSaveSeal(e)}
           data-testid="seal-author-drawer"
-          className="animate-banner-reveal mt-3.5 space-y-2.5 rounded-xl border border-[#9A3412]/35 bg-[#FFFBEB] p-3.5"
+          className="animate-banner-reveal mt-3 space-y-2.5 rounded-[10px] border border-[#991B1B]/25 bg-[#FFFDF9] p-3.5"
         >
           <div className="flex items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-1.5">
-                <KeyRound className="h-3.5 w-3.5 text-[#9A3412]" />
-                <span className="text-xs font-bold text-[#9A3412]">
+                <KeyRound className="h-3.5 w-3.5 text-[#991B1B]" />
+                <span className="text-xs font-bold text-[#991B1B]">
                   {existingCheckpoint
                     ? `Proof-of-Read Seal on ${unitLabel} ${progressUnit}`
                     : `Add Proof-of-Read Seal to ${unitLabel} ${progressUnit}`}
                 </span>
               </div>
-              <p className="mt-0.5 text-[11px] text-[#78716C]">
-                Stop friends from sliding to {shortUnit} {progressUnit} early.
-                Ask a quick story detail (avoid page numbers so Kindle &amp;
-                audiobook readers match).
+              <p className="mt-0.5 text-[11px] text-[#57534E]">
+                Ask a quick story detail so friends verify before sliding past{" "}
+                {shortUnit} {progressUnit}.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setSealOpen(false)}
               aria-label="Close seal drawer"
-              className="cursor-pointer rounded-md p-1 text-[#78716C] hover:bg-[#FEF3C7] hover:text-[#1C1917]"
+              className="flex min-h-[32px] min-w-[32px] cursor-pointer items-center justify-center rounded-md text-[#8A8178] hover:bg-[#F4EFE6] hover:text-[#1C1917]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
 
           {!canEditExistingSeal ? (
-            <p className="rounded-lg bg-[#FEF3C7] px-3 py-2 text-xs text-[#92400E]">
+            <p className="rounded-lg bg-[#FAF7F2] px-3 py-2 text-xs text-[#92400E]">
               Sealed by <strong>{existingCheckpoint?.createdByName}</strong>:{" "}
               &ldquo;{existingCheckpoint?.question}&rdquo;
             </p>
@@ -394,15 +381,15 @@ export function ReactionComposer({
                   onChange={(e) => setSealQuestion(e.target.value)}
                   data-testid="seal-question-input"
                   placeholder={`e.g. What kept page 44 dry inside the iron safe in ${shortUnit} ${progressUnit}?`}
-                  className="w-full rounded-lg border border-[#D97706]/45 bg-[#FFFDF9] px-3 py-1.5 text-xs text-[#1C1917] focus:border-[#9A3412] focus:outline-none"
+                  className="min-h-[40px] w-full rounded-lg border border-[#D6CCC0] bg-[#FAF7F2]/60 px-3 text-xs text-[#1C1917] focus:border-[#991B1B] focus:bg-[#FFFDF9] focus:outline-none sm:min-h-[34px]"
                 />
               </div>
 
               <div className="grid gap-2 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-[#1C1917]">
-                    Accepted Short Answer(s){" "}
-                    <span className="font-normal text-[#78716C]">
+                    Accepted Answer(s){" "}
+                    <span className="font-normal text-[#8A8178]">
                       (comma-separated)
                     </span>
                   </label>
@@ -417,7 +404,7 @@ export function ReactionComposer({
                         ? "Enter new accepted answer(s)…"
                         : "e.g. beeswax, wax"
                     }
-                    className="w-full rounded-lg border border-[#D97706]/45 bg-[#FFFDF9] px-3 py-1.5 text-xs text-[#1C1917] focus:border-[#9A3412] focus:outline-none"
+                    className="min-h-[40px] w-full rounded-lg border border-[#D6CCC0] bg-[#FAF7F2]/60 px-3 text-xs text-[#1C1917] focus:border-[#991B1B] focus:bg-[#FFFDF9] focus:outline-none sm:min-h-[34px]"
                   />
                 </div>
 
@@ -432,18 +419,18 @@ export function ReactionComposer({
                     onChange={(e) => setSealHint(e.target.value)}
                     data-testid="seal-hint-input"
                     placeholder="e.g. 1 word, starts with B"
-                    className="w-full rounded-lg border border-[#D97706]/45 bg-[#FFFDF9] px-3 py-1.5 text-xs text-[#1C1917] focus:border-[#9A3412] focus:outline-none"
+                    className="min-h-[40px] w-full rounded-lg border border-[#D6CCC0] bg-[#FAF7F2]/60 px-3 text-xs text-[#1C1917] focus:border-[#991B1B] focus:bg-[#FFFDF9] focus:outline-none sm:min-h-[34px]"
                   />
                 </div>
               </div>
 
               {parsedAliases.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#78716C]">
-                  <span>Accepted aliases (SHA-256 hashed):</span>
+                <div className="flex flex-wrap items-center gap-1 text-[11px] text-[#8A8178]">
+                  <span>SHA-256 aliases:</span>
                   {parsedAliases.map((alias) => (
                     <span
                       key={alias}
-                      className="rounded-full bg-[#FFEDD5] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#9A3412]"
+                      className="rounded-full bg-[#FEF2F2] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#991B1B]"
                     >
                       {alias}
                     </span>
@@ -452,7 +439,7 @@ export function ReactionComposer({
               )}
 
               {sealError && (
-                <p className="rounded-md bg-[#FEE2E2] px-2.5 py-1.5 text-xs font-medium text-[#991B1B]">
+                <p className="rounded-md bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-medium text-[#B91C1C]">
                   {sealError}
                 </p>
               )}
@@ -464,13 +451,13 @@ export function ReactionComposer({
                     disabled={isSavingCheckpoint}
                     onClick={() => void handleRemoveSeal()}
                     data-testid="seal-delete-btn"
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#B91C1C]/30 bg-[#FFFDF9] px-2.5 py-1 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEE2E2] disabled:opacity-50"
+                    className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-lg border border-[#B91C1C]/30 bg-[#FFFDF9] px-2.5 text-xs font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] disabled:opacity-50 sm:min-h-[32px]"
                   >
                     <Trash2 className="h-3 w-3" />
                     <span>Remove Seal</span>
                   </button>
                 ) : (
-                  <span className="font-mono text-[10px] text-[#78716C]">
+                  <span className="font-mono text-[10px] text-[#8A8178]">
                     Stored in private.checkpoint_secrets
                   </span>
                 )}
@@ -479,7 +466,7 @@ export function ReactionComposer({
                   type="submit"
                   disabled={isSavingCheckpoint}
                   data-testid="seal-save-btn"
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#9A3412] px-3 py-1.5 text-xs font-semibold text-[#FFFDF9] shadow-xs transition-colors hover:bg-[#7C2D12] disabled:opacity-60"
+                  className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg bg-[#991B1B] px-3.5 text-xs font-semibold text-[#FFFDF9] transition-colors hover:bg-[#7F1D1D] disabled:opacity-60 sm:min-h-[32px]"
                 >
                   {isSavingCheckpoint ? (
                     <Loader2 className="h-3 w-3 animate-spin" />
