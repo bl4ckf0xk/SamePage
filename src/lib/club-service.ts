@@ -350,6 +350,14 @@ export async function fetchClubFeed(
     0
   );
 
+  const futureSpoilerBytesOnWire = unlockedReactions
+    .filter(
+      (r) =>
+        r.authorId !== String(membership.user_id) &&
+        r.progressUnit > Number(membership.current_progress)
+    )
+    .reduce((sum, r) => sum + Buffer.byteLength(r.body, "utf8"), 0);
+
   return {
     club: mapClubRow(club),
     membership: mapMemberRow(membership),
@@ -364,7 +372,7 @@ export async function fetchClubFeed(
       actingProgressGate: Number(membership.current_progress),
       unlockedRowsReturnedByPostgres: unlockedReactions.length,
       lockedRowsWithheldByPostgres,
-      futureSpoilerBytesOnWire: 0,
+      futureSpoilerBytesOnWire,
       verifiedAt: new Date().toISOString(),
     },
   };

@@ -29,9 +29,26 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://samepage.amplify.app"),
   title: "SamePage — Spoiler-Free Book, Show & Anime Clubs",
   description:
     "Drop reactions, quotes, and theories tied to your exact chapter or episode. AWS Amplify Gen 3 PostgreSQL 17 Row-Level Security physically withholds every future note until you get there.",
+  openGraph: {
+    type: "website",
+    url: "https://samepage.amplify.app",
+    siteName: "SamePage",
+    title:
+      "SamePage — Spoiler-Free Book & Show Clubs Enforced in PostgreSQL 17 RLS",
+    description:
+      "0 spoiler bytes on the wire. Drop chapter-locked reactions and theories on AWS Amplify Gen 3 Managed PostgreSQL 17.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title:
+      "SamePage — Spoiler-Free Book & Show Clubs Enforced in PostgreSQL 17 RLS",
+    description:
+      "0 spoiler bytes on the wire. Drop chapter-locked reactions and theories on AWS Amplify Gen 3 Managed PostgreSQL 17.",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

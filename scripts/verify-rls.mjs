@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * SamePage — Automated Two-User Data API PostgreSQL 17 RLS Verification Suite
+ * SamePage — Automated Adversarial PostgreSQL 17 RLS & Isolation Verification Suite
  *
  * Proves that Spoiler-Shield Row-Level Security physically withholds future chapter
  * reactions at the database layer via Amplify Gen 3's PostgREST Data API
  * (`@aws-amplifygen3/backend-client-js`) — NEVER via `db query` (which runs as
- * `amplify_admin` with BYPASSRLS).
+ * `amplify_admin` with BYPASSRLS) — and verifies 9 adversarial security invariants.
  *
  * Supports both:
  *   1. Local offline stack (`amplify.local.json` -> `local.endpoint` + `hpk_v1.local`)
- *   2. Cloud deployed `preview` environment (`.env.local`, env vars, or `aws amplifygen3 backend info`)
+ *   2. Cloud deployed `preview` / `production` environment (`.env.local`, env vars, or `aws amplifygen3 backend info`)
  */
 
 import assert from "node:assert/strict";
@@ -163,12 +163,30 @@ function hydrateBackendEnvironment() {
   const parsedUrl = new URL(process.env.AMPLIFY_BACKEND_URL);
   const isLocal =
     parsedUrl.hostname === "localhost" || parsedUrl.hostname === "127.0.0.1";
+  const appUrl =
+    process.env.VERIFY_APP_URL?.replace(/\/$/, "") ||
+    (isLocal
+      ? "http://localhost:3000"
+      : "https://preview-reaz--samepage.amplify.app");
 
   return {
     backendUrl: process.env.AMPLIFY_BACKEND_URL,
     isLocal,
     branchArn,
+    appUrl,
   };
+}
+
+async function fetchWithRetry(url, init = {}, maxRetries = 3) {
+  let attempt = 0;
+  while (true) {
+    const res = await fetch(url, init);
+    if (res.status !== 503 || attempt >= maxRetries) {
+      return res;
+    }
+    attempt += 1;
+    await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+  }
 }
 
 async function deleteEphemeralUser({ email, userId, backendUrl, isLocal, branchArn }) {
@@ -221,30 +239,37 @@ async function deleteEphemeralUser({ email, userId, backendUrl, isLocal, branchA
 }
 
 async function main() {
-  const { backendUrl, isLocal, branchArn } = hydrateBackendEnvironment();
+  const { backendUrl, isLocal, branchArn, appUrl } = hydrateBackendEnvironment();
   const ts = `${Date.now()}-${crypto.randomBytes(2).toString("hex")}`;
   // Use a standard non-reserved test domain so cloud auth avoids reserved-domain flags while email verification is off
   const mayaEmail = `rls-maya-${ts}@samepage-rls-verify.org`;
   const leoEmail = `rls-leo-${ts}@samepage-rls-verify.org`;
+  const outsiderEmail = `rls-outsider-${ts}@samepage-rls-verify.org`;
   const testPassword = `SpRls!${crypto.randomBytes(9).toString("base64url")}9A`;
   const inviteCode = `RL${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+  const outsiderInviteCode = `OT${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
   const CH9_SENTINEL = `SECRET_CH9_CIPHER_TWIST_${ts}`;
   const CH14_SENTINEL = `SECRET_CH14_BEESWAX_LEDGER_${ts}`;
 
-  console.log("=== SamePage PostgreSQL 17 RLS Data API Leak Verification ===");
+  console.log("=== SamePage Adversarial PostgreSQL 17 RLS & Isolation Verification ===");
   console.log(`Target Backend : ${backendUrl} (${isLocal ? "local stack" : "cloud preview"})`);
+  console.log(`Target App URL : ${appUrl}`);
   console.log(`Ephemeral Maya : ${mayaEmail}`);
-  console.log(`Ephemeral Leo  : ${leoEmail}\n`);
+  console.log(`Ephemeral Leo  : ${leoEmail}`);
+  console.log(`Ephemeral Out  : ${outsiderEmail}\n`);
 
-  // Three isolated SDK clients: Maya, Leo, and unauthenticated Anon
+  // Four isolated SDK clients: Maya, Leo, Outsider (Club 2), and unauthenticated Anon
   const mayaClient = createClientFromEnv();
   const leoClient = createClientFromEnv();
+  const outsiderClient = createClientFromEnv();
   const anonClient = createClientFromEnv();
 
   let mayaUserId = null;
   let leoUserId = null;
+  let outsiderUserId = null;
   let clubId = null;
+  let outsiderClubId = null;
 
   try {
     // 1. Sign up & authenticate Maya and Leo on isolated Node clients
@@ -434,11 +459,11 @@ async function main() {
       "CRITICAL SPOILER LEAK: Ch. 14 sentinel found on wire!"
     );
     console.log(
-      "PASS [Assertion 1/5] Zero Spoiler Leak: Leo at Ch. 6 receives ONLY Ch. [3, 6] (0 future bytes on wire)"
+      "PASS [Assertion 1/9] Zero Spoiler Leak: Leo at Ch. 6 receives ONLY Ch. [3, 6] (0 future bytes on wire)"
     );
 
     // =========================================================================
-    // ASSERTION 2: Write Gate on INSERT + Body Immutability Guard
+    // ASSERTION 2: Write Gate on INSERT (spoiler_shield_insert)
     // =========================================================================
     const leoFutureInsert = await leoClient
       .from("reactions")
@@ -464,29 +489,8 @@ async function main() {
       "WRITE_CONFLICT",
       `Expected WRITE_CONFLICT error code, got ${leoFutureInsert.error.code}`
     );
-
-    // Also verify Leo can toggle verdict on unlocked Ch. 6 theory, but CANNOT tamper with Maya's body text
-    const ch6TheoryId = leoFeedAt6.data.find((r) => r.progress_unit === 6).id;
-    const verdictToggle = await leoClient
-      .from("reactions")
-      .update({ verdict: "AGED_POORLY" })
-      .eq("id", ch6TheoryId)
-      .select()
-      .single();
-    assert.equal(verdictToggle.error, null, "Leo should be able to mark unlocked Ch. 6 theory verdict");
-    assert.equal(verdictToggle.data.verdict, "AGED_POORLY");
-
-    const bodyTamper = await leoClient
-      .from("reactions")
-      .update({ body: "Tampered body text!" })
-      .eq("id", ch6TheoryId)
-      .select();
-    assert.ok(
-      bodyTamper.error,
-      "Expected column-immutability trigger to block altering another member's reaction body"
-    );
     console.log(
-      "PASS [Assertion 2/5] Write Gate: Leo blocked from posting at Ch. 10 while at Ch. 6 (409 WRITE_CONFLICT) & body tampering refused"
+      "PASS [Assertion 2/9] Write Gate: Leo blocked from posting at Ch. 10 while at Ch. 6 (409 WRITE_CONFLICT)"
     );
 
     // =========================================================================
@@ -516,7 +520,7 @@ async function main() {
       { progress_unit: 14, locked_count: 1 },
     ]);
     console.log(
-      "PASS [Assertion 3/5] Zero-Leak Vault Counts: RPC returned [{9: 1}, {14: 1}] with zero text columns"
+      "PASS [Assertion 3/9] Zero-Leak Vault Counts: RPC returned [{9: 1}, {14: 1}] with zero text columns"
     );
 
     // =========================================================================
@@ -532,7 +536,7 @@ async function main() {
       `Expected 401 / 42501 for anon query, got status=${anonSelect.status} code=${anonSelect.error?.code}`
     );
     console.log(
-      `PASS [Assertion 4/5] Anon Gate: Unauthenticated read rejected (HTTP ${anonSelect.status}, code ${anonSelect.error.code})`
+      `PASS [Assertion 4/9] Anon Gate: Unauthenticated read rejected (HTTP ${anonSelect.status}, code ${anonSelect.error.code})`
     );
 
     // =========================================================================
@@ -588,12 +592,241 @@ async function main() {
       "Expected 0 locked vaults once Leo reaches Ch. 14"
     );
     console.log(
-      "PASS [Assertion 5/5] Dynamic Time-Capsule Unlock: Advancing Leo to Ch. 14 unlocked Ch. 9 & Ch. 14 in full!\n"
+      "PASS [Assertion 5/9] Dynamic Time-Capsule Unlock: Advancing Leo to Ch. 14 unlocked Ch. 9 & Ch. 14 in full"
     );
 
-    console.log("ALL 5 POSTGRESQL 17 RLS ASSERTIONS PASSED");
+    // =========================================================================
+    // ASSERTION 6: Verdict-Only Trigger Enforcement (reactions_verdict_only_update_trg)
+    // =========================================================================
+    const ch6TheoryId = leoFeedAt6.data.find((r) => r.progress_unit === 6).id;
+    const verdictToggle = await leoClient
+      .from("reactions")
+      .update({ verdict: "AGED_POORLY" })
+      .eq("id", ch6TheoryId)
+      .select()
+      .single();
+    assert.equal(
+      verdictToggle.error,
+      null,
+      "Leo should be able to mark unlocked Ch. 6 theory verdict"
+    );
+    assert.equal(verdictToggle.data.verdict, "AGED_POORLY");
+
+    const bodyTamper = await leoClient
+      .from("reactions")
+      .update({ body: "Tampered body text!" })
+      .eq("id", ch6TheoryId)
+      .select();
+    assert.ok(
+      bodyTamper.error,
+      "Expected reactions_verdict_only_update_trg to block altering body"
+    );
+    assert.ok(
+      bodyTamper.error.code === "42501" ||
+        bodyTamper.error.code === "FORBIDDEN" ||
+        bodyTamper.status === 403,
+      `Expected 42501 / 403 for body tamper, got status=${bodyTamper.status} code=${bodyTamper.error.code}`
+    );
+
+    const progressTamper = await leoClient
+      .from("reactions")
+      .update({ progress_unit: 1 })
+      .eq("id", ch6TheoryId)
+      .select();
+    assert.ok(
+      progressTamper.error,
+      "Expected reactions_verdict_only_update_trg to block altering progress_unit"
+    );
+    assert.ok(
+      progressTamper.error.code === "42501" ||
+        progressTamper.error.code === "FORBIDDEN" ||
+        progressTamper.status === 403,
+      `Expected 42501 / 403 for progress_unit tamper, got status=${progressTamper.status} code=${progressTamper.error.code}`
+    );
+    console.log(
+      `PASS [Assertion 6/9] Verdict-Only Trigger: Verdict toggle succeeded, body & progress_unit tampering rejected (HTTP ${bodyTamper.status}, code ${bodyTamper.error.code})`
+    );
+
+    // =========================================================================
+    // ASSERTION 7: Cross-Club Read Isolation (3rd User in Separate Club)
+    // =========================================================================
+    const outsiderSignUp = await outsiderClient.auth.signUp.email({
+      email: outsiderEmail,
+      password: testPassword,
+      name: "Outsider Reader (RLS Test)",
+    });
+    assert.equal(
+      outsiderSignUp.error,
+      null,
+      `Outsider sign-up failed: ${JSON.stringify(outsiderSignUp.error)}`
+    );
+    outsiderUserId = outsiderSignUp.data?.user?.id ?? null;
+    assert.ok(outsiderUserId, "Expected Outsider user ID from signUp");
+    if (!outsiderSignUp.data?.session) {
+      const signInRes = await outsiderClient.auth.signIn.email({
+        email: outsiderEmail,
+        password: testPassword,
+      });
+      assert.equal(signInRes.error, null, "Outsider sign-in failed");
+    }
+
+    const outsiderClubInsert = await outsiderClient
+      .from("clubs")
+      .insert({
+        invite_code: outsiderInviteCode,
+        title: "Separate Isolated Club 2",
+        author_or_creator: "SamePage Automated Suite",
+        media_type: "BOOK",
+        unit_label: "Chapter",
+        total_units: 20,
+        is_sandbox: false,
+      })
+      .select()
+      .single();
+    assert.equal(
+      outsiderClubInsert.error,
+      null,
+      `Outsider club creation failed: ${JSON.stringify(outsiderClubInsert.error)}`
+    );
+    outsiderClubId = outsiderClubInsert.data.id;
+
+    const outsiderMembership = await outsiderClient
+      .from("memberships")
+      .insert({
+        club_id: outsiderClubId,
+        display_name: "Outsider Reader",
+        avatar_color: "#059669",
+        current_progress: 20,
+      })
+      .select()
+      .single();
+    assert.equal(
+      outsiderMembership.error,
+      null,
+      `Outsider membership insert failed: ${JSON.stringify(outsiderMembership.error)}`
+    );
+
+    const crossClubReactions = await outsiderClient
+      .from("reactions")
+      .select("*")
+      .eq("club_id", clubId);
+    assert.equal(
+      crossClubReactions.error,
+      null,
+      `Cross-club reactions SELECT returned unexpected error: ${JSON.stringify(crossClubReactions.error)}`
+    );
+    assert.equal(
+      crossClubReactions.data.length,
+      0,
+      `CRITICAL ISOLATION LEAK: Outsider received ${crossClubReactions.data.length} rows from Club 1`
+    );
+
+    const crossClubVaults = await outsiderClient.rpc("get_locked_vault_counts", {
+      p_club_id: clubId,
+    });
+    assert.equal(
+      crossClubVaults.error,
+      null,
+      `Cross-club get_locked_vault_counts returned unexpected error: ${JSON.stringify(crossClubVaults.error)}`
+    );
+    assert.equal(
+      crossClubVaults.data.length,
+      0,
+      `CRITICAL ISOLATION LEAK: Outsider received vault counts from Club 1: ${JSON.stringify(crossClubVaults.data)}`
+    );
+    console.log(
+      "PASS [Assertion 7/9] Cross-Club Isolation: 3rd user in Club 2 receives 0 reactions & 0 vault counts from Club 1"
+    );
+
+    // =========================================================================
+    // ASSERTION 8: Spoofed author_id Insert (spoiler_shield_insert)
+    // =========================================================================
+    const spoofedAuthorInsert = await leoClient
+      .from("reactions")
+      .insert({
+        club_id: clubId,
+        author_id: mayaUserId,
+        author_name: "Maya Lin",
+        progress_unit: 3,
+        kind: "REACTION",
+        body: "Attempting to forge a reaction under Maya's author_id!",
+      })
+      .select();
+    assert.ok(
+      spoofedAuthorInsert.error,
+      "Expected spoiler_shield_insert to reject INSERT with spoofed author_id"
+    );
+    assert.ok(
+      spoofedAuthorInsert.status === 409 ||
+        spoofedAuthorInsert.status === 403 ||
+        spoofedAuthorInsert.error.code === "WRITE_CONFLICT" ||
+        spoofedAuthorInsert.error.code === "42501",
+      `Expected 409/403 for spoofed author_id, got status=${spoofedAuthorInsert.status} code=${spoofedAuthorInsert.error.code}`
+    );
+    console.log(
+      `PASS [Assertion 8/9] Spoofed Author Guard: Leo blocked from inserting with Maya's author_id (HTTP ${spoofedAuthorInsert.status}, code ${spoofedAuthorInsert.error.code})`
+    );
+
+    // =========================================================================
+    // ASSERTION 9: Non-Sandbox Actor Guard (HTTP 403 on real club)
+    // =========================================================================
+    const uncookieGuardRes = await fetchWithRetry(
+      `${appUrl}/api/clubs/${inviteCode}/feed?sandboxActor=maya`
+    );
+    assert.equal(
+      uncookieGuardRes.status,
+      403,
+      `Expected HTTP 403 for sandboxActor without cookie on real club, got ${uncookieGuardRes.status}`
+    );
+
+    // Also acquire a valid sandbox cookie and verify sandboxActor is STILL rejected on realClubCode
+    const sandboxSessionRes = await fetchWithRetry(
+      `${appUrl}/api/sandbox/session`
+    );
+    assert.equal(
+      sandboxSessionRes.status,
+      200,
+      `Expected HTTP 200 from /api/sandbox/session, got ${sandboxSessionRes.status}`
+    );
+    const setCookieHeader = sandboxSessionRes.headers.get("set-cookie") ?? "";
+    const cookieMatch = setCookieHeader.match(/samepage_sandbox_club=[^;]+/);
+    assert.ok(
+      cookieMatch,
+      "Expected samepage_sandbox_club cookie from /api/sandbox/session"
+    );
+
+    const withCookieGuardRes = await fetchWithRetry(
+      `${appUrl}/api/clubs/${inviteCode}/feed?sandboxActor=maya`,
+      {
+        headers: {
+          Cookie: cookieMatch[0],
+        },
+      }
+    );
+    assert.equal(
+      withCookieGuardRes.status,
+      403,
+      `Expected HTTP 403 for sandboxActor=maya on real club even with valid sandbox cookie, got ${withCookieGuardRes.status}`
+    );
+    console.log(
+      "PASS [Assertion 9/9] Non-Sandbox Actor Guard: /api/clubs/[realCode]/feed?sandboxActor=maya returned HTTP 403 (with & without sandbox cookie)\n"
+    );
+
+    console.log("ALL 9 POSTGRESQL 17 RLS & ISOLATION ASSERTIONS PASSED");
   } finally {
-    console.log("\nTeardown: Cleaning up ephemeral club row and test users...");
+    console.log("\nTeardown: Cleaning up ephemeral club rows and test users...");
+    if (outsiderClubId) {
+      const delOutsiderClub = await outsiderClient
+        .from("clubs")
+        .delete()
+        .eq("id", outsiderClubId)
+        .select();
+      if (delOutsiderClub.error) {
+        console.warn(`  ! Failed to delete outsider club ${outsiderClubId}:`, delOutsiderClub.error);
+      } else {
+        console.log(`  ✓ Deleted outsider club ${outsiderClubId}`);
+      }
+    }
     if (clubId) {
       const delClub = await mayaClient
         .from("clubs")
@@ -607,6 +840,15 @@ async function main() {
       }
     }
 
+    if (outsiderUserId) {
+      await deleteEphemeralUser({
+        email: outsiderEmail,
+        userId: outsiderUserId,
+        backendUrl,
+        isLocal,
+        branchArn,
+      });
+    }
     if (mayaUserId) {
       await deleteEphemeralUser({
         email: mayaEmail,

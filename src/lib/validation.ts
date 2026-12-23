@@ -182,7 +182,7 @@ export interface RlsProof {
   actingProgressGate: number;
   unlockedRowsReturnedByPostgres: number;
   lockedRowsWithheldByPostgres: number;
-  futureSpoilerBytesOnWire: 0;
+  futureSpoilerBytesOnWire: number;
   verifiedAt: string;
 }
 

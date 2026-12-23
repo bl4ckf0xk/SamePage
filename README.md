@@ -7,11 +7,14 @@
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.5-111827.svg)](https://nextjs.org/)
 [![PostgreSQL 17 RLS](https://img.shields.io/badge/PostgreSQL%2017-Row--Level%20Security-336791.svg)](https://www.postgresql.org/docs/17/ddl-rowsecurity.html)
 
+**Quick Judge Links:** [Live App](https://samepage.amplify.app) · [AWS Agent Toolkit Proof](./docs/evidence/agent-toolkit-proof.txt) · [Failures & Fixes Log](./FAILURES.md) · [Backend Resume Runbook](./docs/RESUME.md)
+
 ---
 
 ## Live Demo (Zero Sign-Up Required)
 
 - **Production Environment (Live):** [https://samepage.amplify.app](https://samepage.amplify.app)
+- **Video Walkthrough (2:30):** [Watch on YouTube](https://youtu.be/YOUR-VIDEO-ID) <!-- TODO: paste public YouTube URL after upload -->
 - **Preview Environment (Live):** [https://preview-reaz--samepage.amplify.app](https://preview-reaz--samepage.amplify.app)
 
 Visit the home page (`/`) to test the **Live Split-Screen Judge Sandbox** immediately with zero login:
@@ -118,20 +121,24 @@ AS $$
 $$;
 ```
 
-### Automated Two-User RLS Leak Verification (`scripts/verify-rls.mjs`)
+### Automated Adversarial RLS & Isolation Suite (`scripts/verify-rls.mjs`)
 
-Because `db query` runs as `amplify_admin` (`BYPASSRLS`), SamePage includes an end-to-end automated verification script that signs up two real ephemeral users through `@aws-amplifygen3/backend-client-js` and asserts all 5 security guarantees against the live PostgREST Data API:
+Because `db query` runs as `amplify_admin` (`BYPASSRLS`), SamePage includes an end-to-end automated verification script that signs up three real ephemeral users through `@aws-amplifygen3/backend-client-js` and asserts all **9 adversarial security invariants** against the live PostgREST Data API and Next.js Route Handlers:
 
 ```bash
 npm run verify:rls
 ```
 
 Assertions verified automatically:
-1. **Zero Spoiler Leak:** Leo at Chapter 6 queries `reactions` and receives `0` rows with `progress_unit > 6` and zero future spoiler text.
+1. **Zero Spoiler Leak:** Leo at Chapter 6 queries `reactions` and receives `0` rows with `progress_unit > 6` and zero future spoiler bytes on the wire.
 2. **Write Gate (`409 WRITE_CONFLICT`):** Leo is blocked by `spoiler_shield_insert` when attempting to post a Chapter 10 note while at Chapter 6.
 3. **Zero-Leak Vault Counts:** `rpc('get_locked_vault_counts')` returns only chapter numbers and counts (`Ch. 9: 1`, `Ch. 14: 1`).
 4. **Anonymous Gate (`401 / 42501`):** Unauthenticated `anon` queries to `reactions` are rejected.
-5. **Dynamic Time-Capsule Unlock:** Updating Leo's `current_progress` to `14` immediately unlocks Maya's Chapter 9 and Chapter 14 notes, followed by clean ephemeral user/club teardown.
+5. **Dynamic Time-Capsule Unlock:** Updating Leo's `current_progress` to `14` immediately unlocks Maya's Chapter 9 and Chapter 14 notes.
+6. **Verdict-Only Trigger (`42501`):** Leo can mark a fellow member's unlocked theory verdict, but altering `body` or `progress_unit` is rejected by `reactions_verdict_only_update_trg`.
+7. **Cross-Club Read Isolation:** A 3rd authenticated user in a separate club receives `0` reactions and `0` locked vault counts from Club 1.
+8. **Spoofed `author_id` Insert Guard:** Leo attempting to `INSERT` a reaction with Maya's `author_id` is rejected by `spoiler_shield_insert`.
+9. **Non-Sandbox Actor Guard (`HTTP 403`):** Calling `/api/clubs/[realClubCode]/feed?sandboxActor=maya` on a real (`is_sandbox = false`) club returns `HTTP 403`, both with and without a valid `samepage_sandbox_club` cookie.
 
 ---
 
