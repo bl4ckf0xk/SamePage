@@ -1,0 +1,499 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 1480px;
+    height: 860px;
+    background: #FFFFFF;
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: #232F3E;
+    position: relative;
+    overflow: hidden;
+  }
+  .header {
+    position: absolute;
+    left: 28px;
+    top: 16px;
+    right: 28px;
+  }
+  .header h1 {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.4px;
+    color: #232F3E;
+  }
+  .header p {
+    font-size: 12px;
+    color: #545B64;
+    margin-top: 3px;
+  }
+  .badge-aws {
+    display: inline-block;
+    background: #232F3E;
+    color: #FF9900;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 4px;
+    vertical-align: middle;
+    margin-left: 8px;
+    letter-spacing: 0.4px;
+  }
+
+  /* Containers */
+  .group {
+    position: absolute;
+    border-radius: 6px;
+  }
+  .group-label {
+    font-size: 12px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px;
+  }
+  .g-client {
+    left: 28px; top: 76px; width: 242px; height: 734px;
+    background: #F8F9FA; border: 1.5px solid #AAB7B8;
+  }
+  .g-aws {
+    left: 304px; top: 76px; width: 1148px; height: 734px;
+    background: #FFFFFF; border: 2px solid #232F3E;
+  }
+  .g-edge {
+    left: 322px; top: 116px; width: 186px; height: 674px;
+    background: #FAF5FF; border: 1.5px dashed #8C4FFF;
+  }
+  .g-region {
+    left: 526px; top: 116px; width: 908px; height: 674px;
+    background: #FCFDFE; border: 1.5px dashed #00A4A6;
+  }
+  .g-ssr {
+    left: 544px; top: 156px; width: 314px; height: 616px;
+    background: #FFFBF5; border: 1.5px solid #ED7100;
+  }
+  .g-backend {
+    left: 882px; top: 156px; width: 534px; height: 432px;
+    background: #F4F9FD; border: 1.5px solid #0284C7;
+  }
+  .g-storage {
+    left: 882px; top: 604px; width: 534px; height: 168px;
+    background: #F3FAF4; border: 1.5px solid #16A34A;
+  }
+
+  /* AWS Service Icon Tiles */
+  .svc {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    width: 140px;
+  }
+  .svc-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.12);
+    border: 1.5px solid rgba(255,255,255,0.3);
+  }
+  .svc-title {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #232F3E;
+    margin-top: 6px;
+    line-height: 1.2;
+  }
+  .svc-sub {
+    font-size: 10px;
+    color: #545B64;
+    margin-top: 2px;
+    line-height: 1.25;
+  }
+
+  /* Detail Cards */
+  .card {
+    position: absolute;
+    border-radius: 6px;
+    padding: 9px 11px;
+    font-size: 10.5px;
+    line-height: 1.45;
+  }
+  .card h3 {
+    font-size: 11.5px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .card ul {
+    list-style: none;
+    padding-left: 0;
+  }
+  .card li {
+    position: relative;
+    padding-left: 11px;
+    margin-bottom: 2px;
+  }
+  .card li::before {
+    content: "•";
+    position: absolute;
+    left: 0;
+    font-weight: 700;
+  }
+  .c-amber { background: #FFFBEB; border: 1.2px solid #D97706; color: #78350F; }
+  .c-blue  { background: #EFF6FF; border: 1.2px solid #2563EB; color: #1E3A8A; }
+  .c-gray  { background: #FFFFFF; border: 1.2px solid #CBD5E1; color: #334155; }
+  .c-purp  { background: #FFFFFF; border: 1.2px solid #C4B5FD; color: #4C1D95; }
+  .c-dark  { background: #1E293B; border: 1.5px solid #F59E0B; color: #E2E8F0; }
+  .c-dark h3 { color: #FBBF24; border-bottom: 1px solid #334155; padding-bottom: 4px; margin-bottom: 6px; }
+  .c-dark b { color: #FFFFFF; }
+  .c-dark .hl { color: #FCD34D; font-weight: 700; }
+  .c-green { background: #FFFFFF; border: 1.2px solid #86EFAC; color: #14532D; }
+
+  .pill {
+    position: absolute;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: #FFFFFF;
+    border: 1.2px solid;
+    white-space: nowrap;
+  }
+
+  .footer {
+    position: absolute;
+    left: 28px;
+    right: 28px;
+    bottom: 14px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: #545B64;
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+  .leg-item { display: flex; align-items: center; gap: 6px; }
+  .leg-line { width: 22px; height: 2px; display: inline-block; }
+  .leg-dash { width: 22px; height: 0; border-top: 2px dashed; display: inline-block; }
+
+  svg.arrows {
+    position: absolute;
+    left: 0; top: 0;
+    width: 1480px; height: 860px;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>SamePage — AWS Solution Architecture <span class="badge-aws">AWS AMPLIFY GEN 3</span></h1>
+  <p>Database-enforced spoiler shield (PostgreSQL 17 RLS &amp; triggers), Proof-of-Read checkpoints, and chapter-gated book reader · $0.00/mo Basic Plan</p>
+</div>
+
+<!-- Containers -->
+<div class="group g-client">
+  <div class="group-label" style="color:#232F3E;">Client Layer (Browser)</div>
+</div>
+
+<div class="group g-aws">
+  <div class="group-label" style="color:#232F3E;">
+    <svg width="22" height="15" viewBox="0 0 24 16" fill="none"><path d="M6.5 14h11.5a4 4 0 0 0 .8-7.92A5.5 5.5 0 0 0 8.2 4.3 4.2 4.2 0 0 0 6.5 14Z" stroke="#232F3E" stroke-width="2" fill="#FF9900" fill-opacity="0.18"/></svg>
+    AWS Cloud
+  </div>
+</div>
+
+<div class="group g-edge">
+  <div class="group-label" style="color:#5B21B6;">Edge &amp; Protection</div>
+</div>
+
+<div class="group g-region">
+  <div class="group-label" style="color:#0E7490;">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1.5" y="1.5" width="13" height="13" rx="2" stroke="#00A4A6" stroke-width="1.5" stroke-dasharray="3 2"/><circle cx="8" cy="8" r="2.5" fill="#00A4A6"/></svg>
+    AWS Region (ap-southeast-2) — AWS Amplify Gen 3
+  </div>
+</div>
+
+<div class="group g-ssr">
+  <div class="group-label" style="color:#9A3412;">Amplify Gen 3 Hosting &amp; SSR Compute</div>
+</div>
+
+<div class="group g-backend">
+  <div class="group-label" style="color:#075985;">Amplify Gen 3 Managed Backend</div>
+</div>
+
+<div class="group g-storage">
+  <div class="group-label" style="color:#166534;">Book Archive Storage (Passwordless Integration)</div>
+</div>
+
+<!-- Client Layer Content -->
+<div class="svc" style="left:79px; top:122px;">
+  <div class="svc-icon" style="background:#232F3E;">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8">
+      <circle cx="9" cy="8" r="3.5"/><path d="M2.5 19c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5"/>
+      <circle cx="16.5" cy="9.5" r="2.5"/><path d="M16.5 14c2.4 0 4.5 1.5 4.5 4"/>
+    </svg>
+  </div>
+  <div class="svc-title">Readers &amp; Judges</div>
+  <div class="svc-sub">Next.js 16 + Tailwind v4</div>
+</div>
+
+<div class="card c-amber" style="left:44px; top:236px; width:210px; height:122px;">
+  <h3>Split-Screen Sandbox (/)</h3>
+  <ul>
+    <li>Zero-login live demo</li>
+    <li>Maya (Ch. 14) vs Leo (Ch. 6)</li>
+    <li>Editorial Manuscript Pane</li>
+    <li>Wire Proof Drawer (0B leak)</li>
+  </ul>
+</div>
+
+<div class="card c-blue" style="left:44px; top:374px; width:210px; height:136px;">
+  <h3>Real Clubs (/club/[code])</h3>
+  <ul>
+    <li>6-char invite codes</li>
+    <li><b>Book Upload (.epub/.txt/.md)</b></li>
+    <li>Inline quote margin notes</li>
+    <li>Proof-of-Read wax seals</li>
+  </ul>
+</div>
+
+<div class="card c-gray" style="left:44px; top:526px; width:210px; height:106px;">
+  <h3>HTML5 &lt;canvas&gt; Export</h3>
+  <ul>
+    <li>Theory vs. Reality Finale PNG</li>
+    <li>2× retina · 100% client-side</li>
+    <li>Zero Lambda / S3 cost</li>
+  </ul>
+</div>
+
+<div class="card c-gray" style="left:44px; top:648px; width:210px; height:94px; border-style:dashed;">
+  <h3>HTTP-Only Cookies</h3>
+  <ul>
+    <li>Better Auth session cookie</li>
+    <li>samepage_sandbox_club</li>
+  </ul>
+</div>
+
+<!-- Edge Layer Icons -->
+<div class="svc" style="left:345px; top:176px;">
+  <div class="svc-icon" style="background:#DD344C;">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8">
+      <path d="M12 2.5 4 6v5.5c0 5 3.4 9.2 8 10.5 4.6-1.3 8-5.5 8-10.5V6l-8-3.5Z"/>
+      <path d="M8.5 11.5h7M12 8v7" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <div class="svc-title">AWS WAF</div>
+  <div class="svc-sub">Amplify Managed<br>Edge Firewall</div>
+</div>
+
+<div class="svc" style="left:345px; top:366px;">
+  <div class="svc-icon" style="background:#8C4FFF;">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8">
+      <circle cx="12" cy="12" r="8.5"/>
+      <ellipse cx="12" cy="12" rx="4" ry="8.5"/>
+      <path d="M3.8 9.5h16.4M3.8 14.5h16.4"/>
+    </svg>
+  </div>
+  <div class="svc-title">Amazon CloudFront</div>
+  <div class="svc-sub">Global Edge CDN<br>HTTPS &amp; Caching</div>
+</div>
+
+<div class="card c-purp" style="left:336px; top:526px; width:158px; height:128px;">
+  <h3>Security Headers</h3>
+  <ul>
+    <li>Dynamic CSP connect-src</li>
+    <li>X-Frame-Options: DENY</li>
+    <li>nosniff · Referrer-Policy</li>
+    <li>Permissions-Policy</li>
+  </ul>
+</div>
+
+<!-- Amplify SSR Compute Column -->
+<div class="svc" style="left:596px; top:194px; width:210px;">
+  <div class="svc-icon" style="background:#DD344C;">
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round">
+      <path d="M4 19h16L13.5 6.5 11.2 10.5 14.5 16H7.2L10 11.2 8.5 8.5 4 19Z"/>
+    </svg>
+  </div>
+  <div class="svc-title">AWS Amplify Gen 3</div>
+  <div class="svc-sub">@aws-amplifygen3/adapter-nextjs</div>
+</div>
+
+<div class="card c-gray" style="left:560px; top:304px; width:282px; height:86px;">
+  <h3>/api/auth/*</h3>
+  <ul>
+    <li>Cookie session bridge (createServerAuth)</li>
+    <li>Per-cookie JWT cache (2-min TTL)</li>
+  </ul>
+</div>
+
+<div class="card c-blue" style="left:560px; top:404px; width:282px; height:136px;">
+  <h3>/api/clubs/* (User-Scoped JWT)</h3>
+  <ul>
+    <li>/feed · /progress · /reactions · /checkpoints</li>
+    <li><b>/book</b> — parse .epub/.txt/.md (book-parser.ts)</li>
+    <li><b>/chapters/[unit]</b> — chapter prose (gated)</li>
+    <li>Zero TypeScript spoiler filtering</li>
+  </ul>
+</div>
+
+<div class="card c-amber" style="left:560px; top:554px; width:282px; height:96px;">
+  <h3>/api/sandbox/* (Seed / Reset Only)</h3>
+  <ul>
+    <li>Per-visitor isolated club provisioning</li>
+    <li>24h stale sandbox auto-cleanup</li>
+    <li>Never used for user-facing reads</li>
+  </ul>
+</div>
+
+<div class="svc" style="left:631px; top:662px; width:140px;">
+  <div class="svc-icon" style="background:#DD344C; width:46px; height:46px;">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8">
+      <rect x="3" y="5" width="18" height="14" rx="2"/>
+      <circle cx="9" cy="12" r="2.2"/><path d="M13.5 10h4.5M13.5 14h3.5"/>
+    </svg>
+  </div>
+  <div class="svc-title" style="font-size:10.5px;">AWS IAM Execution Role</div>
+  <div class="svc-sub" style="font-size:9.5px;">SigV4 · S3 PutObject &amp; Admin Seed</div>
+</div>
+
+<!-- Managed Backend Group -->
+<div class="svc" style="left:904px; top:202px; width:136px;">
+  <div class="svc-icon" style="background:#DD344C;">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8">
+      <rect x="5" y="11" width="14" height="9" rx="2"/>
+      <path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>
+      <circle cx="12" cy="15.5" r="1.2" fill="#FFFFFF"/>
+    </svg>
+  </div>
+  <div class="svc-title">Managed Auth</div>
+  <div class="svc-sub">Better Auth · Email/Pass<br>Signed JWT → auth.uid()</div>
+</div>
+
+<div class="svc" style="left:904px; top:410px; width:136px;">
+  <div class="svc-icon" style="background:#E7157B;">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8">
+      <path d="M4 12h16M8 7l-4 5 4 5M16 7l4 5-4 5"/>
+      <circle cx="12" cy="12" r="2" fill="#FFFFFF"/>
+    </svg>
+  </div>
+  <div class="svc-title">PostgREST Data API</div>
+  <div class="svc-sub">Role: authenticated<br>No BYPASSRLS · Zero anon</div>
+</div>
+
+<div class="svc" style="left:1182px; top:198px; width:146px;">
+  <div class="svc-icon" style="background:#3B48CC;">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8">
+      <ellipse cx="12" cy="6" rx="7" ry="3"/>
+      <path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>
+      <path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>
+    </svg>
+  </div>
+  <div class="svc-title">PostgreSQL 17</div>
+  <div class="svc-sub">Serverless Auto-Pause</div>
+</div>
+
+<div class="card c-dark" style="left:1084px; top:308px; width:316px; height:262px;">
+  <h3>Physical RLS &amp; Triggers (5 Migrations)</h3>
+  <ul>
+    <li><b>public.reactions</b>: spoiler_shield_select &amp; _insert + <span class="hl">highlight_quote</span> (verdict-only trigger)</li>
+    <li><span class="hl">public.club_chapters</span>: select only chapters ≤ current_progress (RLS spoiler shield)</li>
+    <li><b>public.memberships</b>: memberships_checkpoint_gate_trg blocks slider jumps past seals</li>
+    <li><b>private.checkpoint_secrets</b>: SHA-256 hashes (0 answer bytes on wire)</li>
+    <li><b>RPCs</b>: get_locked_vault_counts(), verify_checkpoint(), join_club_by_code()</li>
+    <li><b>public.clubs</b>: <span class="hl">book_s3_key</span>, book_filename, book_source</li>
+  </ul>
+</div>
+
+<!-- Storage Group -->
+<div class="svc" style="left:904px; top:648px; width:136px;">
+  <div class="svc-icon" style="background:#7AA116;">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.8">
+      <path d="M5 7h14l-1.5 12a2 2 0 0 1-2 1.8h-7a2 2 0 0 1-2-1.8L5 7Z"/>
+      <path d="M4 7c0-1.5 3.6-2.8 8-2.8s8 1.3 8 2.8"/>
+      <path d="M8.5 11.5h7M9 15h6"/>
+    </svg>
+  </div>
+  <div class="svc-title">Amazon S3</div>
+  <div class="svc-sub">Book Archive Bucket</div>
+</div>
+
+<div class="card c-green" style="left:1084px; top:642px; width:316px; height:114px;">
+  <h3>Original DRM-Free Book Archive</h3>
+  <ul>
+    <li>Passwordless Amplify integration (BUCKET_NAME)</li>
+    <li>Key: <b>clubs/{clubId}/books/{uuid}.{epub|txt|md}</b></li>
+    <li>Server-side @aws-sdk/client-s3 PutObject (IAM Role)</li>
+    <li>Graceful fallback to Postgres-only if unconfigured</li>
+  </ul>
+</div>
+
+<!-- Orthogonal Arrows -->
+<svg class="arrows" viewBox="0 0 1480 860">
+  <defs>
+    <marker id="m-dark" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#232F3E"/></marker>
+    <marker id="m-purp" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#8C4FFF"/></marker>
+    <marker id="m-org"  markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#ED7100"/></marker>
+    <marker id="m-red"  markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#DD344C"/></marker>
+    <marker id="m-blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#2563EB"/></marker>
+    <marker id="m-amb"  markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#D97706"/></marker>
+    <marker id="m-ind"  markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#3B48CC"/></marker>
+    <marker id="m-grn"  markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#16A34A"/></marker>
+  </defs>
+
+  <!-- 1. Browser -> WAF -->
+  <path d="M270,204 L387,204" stroke="#232F3E" stroke-width="2" fill="none" marker-end="url(#m-dark)"/>
+  <!-- WAF -> CloudFront -->
+  <path d="M415,274 L415,362" stroke="#8C4FFF" stroke-width="2" fill="none" marker-end="url(#m-purp)"/>
+  <!-- 2. CloudFront -> Amplify SSR -->
+  <path d="M443,394 L500,394 L500,222 L670,222" stroke="#ED7100" stroke-width="2" fill="none" marker-end="url(#m-org)"/>
+
+  <!-- 3. /api/auth/* -> Managed Auth -->
+  <path d="M842,340 L868,340 L868,230 L940,230" stroke="#DD344C" stroke-width="1.8" fill="none" marker-end="url(#m-red)"/>
+
+  <!-- 4. /api/clubs/* -> PostgREST Data API -->
+  <path d="M842,430 L940,430" stroke="#2563EB" stroke-width="2.4" fill="none" marker-end="url(#m-blue)"/>
+
+  <!-- PostgREST -> PG17 -->
+  <path d="M1000,438 L1080,438" stroke="#3B48CC" stroke-width="2.2" fill="none" marker-end="url(#m-ind)"/>
+  <!-- PG icon -> PG details -->
+  <path d="M1255,288 L1255,308" stroke="#3B48CC" stroke-width="1.5" fill="none"/>
+
+  <!-- /api/sandbox/* -> PostgREST (SigV4 Admin Seed Only) -->
+  <path d="M842,602 L868,602 L868,454 L940,454" stroke="#D97706" stroke-width="1.8" stroke-dasharray="5 3" fill="none" marker-end="url(#m-amb)"/>
+
+  <!-- 5. IAM Role / /api/clubs/book -> Amazon S3 -->
+  <path d="M726,685 L940,685" stroke="#16A34A" stroke-width="2" stroke-dasharray="5 3" fill="none" marker-end="url(#m-grn)"/>
+  <!-- S3 icon -> S3 details -->
+  <path d="M1000,685 L1084,685" stroke="#7AA116" stroke-width="1.5" fill="none"/>
+</svg>
+
+<!-- Edge Labels -->
+<div class="pill" style="left:286px; top:192px; border-color:#232F3E; color:#232F3E;">1. HTTPS</div>
+<div class="pill" style="left:476px; top:298px; border-color:#ED7100; color:#9A3412;">2. SSR / API</div>
+<div class="pill" style="left:822px; top:218px; border-color:#DD344C; color:#991B1B;">3. JWT Auth</div>
+<div class="pill" style="left:844px; top:404px; border-color:#2563EB; color:#1E3A8A;">4. User JWT (RLS)</div>
+<div class="pill" style="left:826px; top:518px; border-color:#D97706; color:#92400E;">SigV4 Seed Only</div>
+<div class="pill" style="left:782px; top:660px; border-color:#16A34A; color:#166534;">5. PutObject (IAM Role)</div>
+
+<div class="footer">
+  <div>Live App: <b>https://samepage.amplify.app</b> · Source (MIT): https://github.com/bl4ckf0xk/SamePage · Editable draw.io: docs/submission/aws-solution-architecture.drawio</div>
+  <div class="legend">
+    <span class="leg-item"><span class="leg-line" style="background:#2563EB;"></span> User-scoped runtime (RLS enforced)</span>
+    <span class="leg-item"><span class="leg-dash" style="border-color:#16A34A;"></span> IAM / SigV4 server-only (S3 &amp; sandbox seed)</span>
+  </div>
+</div>
+
+</body>
+</html>
